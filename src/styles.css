@@ -1,20 +1,17 @@
 :root{
-  --choc:#3a2112; --choc2:#5d2f1a; --terra:#b4552d; --terra-d:#7e3519;
-  --turq:#0f6f6b; --turq-d:#0a4f4c; --gold:#c99a2c; --gold2:#f0d48a;
-  --cream:#fffaf0; --sand:#f3e6cc; --sand2:#e9d3a8; --card:#fffdf6;
-  --ink:#2e1c0e; --muted:#6d5b43; --line:#d8c096;
-  --radius:18px; --shadow:0 10px 30px rgba(58,33,18,.16);
+  --choc:#4a1420; --choc2:#6b1f2b; --terra:#7b2230; --terra-d:#5e1622;
+  --turq:#0f6f6b; --turq-d:#0a4f4c; --gold:#b8860b; --gold2:#e9ce7a;
+  --cream:#faf7f2; --sand:#faf7f2; --sand2:#efe7d8; --card:#ffffff;
+  --ink:#2b2118; --muted:#6b5b45; --line:#eae2d6;
+  --radius:18px; --shadow:0 4px 14px rgba(45,35,20,.06);
 }
 *{box-sizing:border-box}
 html{color-scheme:light}
 body{
   margin:0; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
   color:var(--ink); font-size:17px; line-height:1.6;
-  background-color:#cf9f6e;
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(0deg, rgba(90,50,20,.06) 0 3px, transparent 3px 26px),
-    linear-gradient(180deg, #ddb98a, #cf9f6e 60%, #c08d5c);
+  background-color:#efe8da;
+  background-image:linear-gradient(180deg, #f4eee1, #efe8da 60%, #e9e0cf);
   min-height:100vh; text-align:left;
 }
 h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif; letter-spacing:-.01em}
@@ -23,9 +20,9 @@ button{font:inherit}
   background:var(--sand); box-shadow:0 0 0 1px rgba(58,33,18,.25), 0 30px 80px rgba(46,28,14,.35);}
 @media(min-width:560px){ #appCol{margin:24px auto 24px; min-height:calc(100vh - 48px); border-radius:28px; overflow:hidden;} }
 
-/* top bar — adobe mission */
+/* top bar — granate parroquial */
 .topbar{position:sticky; top:0; z-index:20;
-  background:linear-gradient(180deg,#2a1608,#5d2f1a 72%,#6f3c1e);
+  background:linear-gradient(180deg,#3a0e18,#5e1622 72%,#7b2230);
   color:#fff8e8; padding:14px 16px 12px; border-bottom:3px solid var(--gold);
   box-shadow:0 4px 18px rgba(0,0,0,.35);}
 .topbar .row{display:flex; align-items:center; gap:10px}
@@ -60,16 +57,16 @@ main{padding:14px 14px 100px}
 .card{background:var(--card); border:2px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px; margin-top:14px}
 .card h3{
   margin:0 0 10px; font-size:20px; line-height:1.3; font-weight:800;
-  background:linear-gradient(135deg,#f6e9cd,#eed9a8);
-  color:#3a2112; padding:12px 14px; border-radius:12px;
+  background:linear-gradient(135deg,#faf4e6,#f3e8cf);
+  color:var(--ink); padding:12px 14px; border-radius:12px;
   border-left:6px solid var(--terra);
 }
 .card h3 .sub2{display:block; font-size:13px; font-weight:600; opacity:.8; margin-top:2px}
 .card .sub{color:var(--muted); font-size:14px; margin:0 0 8px; line-height:1.55}
 h2.serif{
   margin:6px 0 4px; font-size:24px; font-weight:800; line-height:1.25;
-  background:linear-gradient(135deg,#f6e9cd,#e8cf9f);
-  color:#2a1608; padding:14px 16px; border-radius:14px;
+  background:linear-gradient(135deg,#faf4e6,#f0e3c4);
+  color:#2a1218; padding:14px 16px; border-radius:14px;
   border-left:8px solid var(--gold); box-shadow:var(--shadow);
 }
 .todayKicker{display:inline-block; background:linear-gradient(135deg,var(--gold2),var(--gold)); color:#3a2112; font-size:13.5px; font-weight:800;
@@ -119,7 +116,7 @@ h2.serif{
 .todayBlock{border:2px solid var(--line); border-radius:14px; padding:12px; margin-top:10px; background:#fff}
 .todayBlock + .todayBlock{margin-top:10px}
 .todayBlock h4{margin:0 0 6px; font-size:17px; font-weight:800; color:var(--choc);
-  background:#f6e9cd; border-left:6px solid var(--turq); padding:8px 12px; border-radius:10px}
+  background:#f7f1e2; border-left:6px solid var(--turq); padding:8px 12px; border-radius:10px}
 .massToday{border-top:2px solid var(--sand2); padding:10px 0}
 .massToday:first-of-type{border-top:0}
 details.massToday summary{cursor:pointer; font-size:15px; line-height:1.5}
@@ -129,7 +126,7 @@ details.massToday summary b{color:var(--terra-d)}
 .intentLine{font-size:14.5px; line-height:1.55; color:#3c2f1e}
 .saintToday{display:flex; gap:12px; align-items:flex-start}
 .saintToday img{width:76px; height:96px; object-fit:cover; border-radius:12px; border:2px solid var(--gold); flex:none}
-.readCite{background:#f6e9cd; border:2px dashed var(--terra); border-radius:12px; padding:10px 12px; font-size:15px; margin:8px 0; line-height:1.6}
+.readCite{background:#fbf6ea; border:2px dashed var(--terra); border-radius:12px; padding:10px 12px; font-size:15px; margin:8px 0; line-height:1.6}
 /* Texto oficial de la Misa: un solo texto plano, bonito y fácil de leer */
 .massText{background:#fffdf4; border:2px solid var(--line); border-radius:12px; padding:14px 16px; margin:8px 0; color:#2a2118; line-height:1.8; max-height:70vh; overflow-y:auto}
 .massSec{margin:0 0 14px} .massSec:last-child{margin-bottom:0}
@@ -162,7 +159,7 @@ label{font-size:13.5px; font-weight:800; color:var(--choc); display:block; margi
 .dayBtn.active{background:var(--choc); color:#fff; border-color:var(--choc)}
 .dayBtn .r{font-size:11px; opacity:.75; text-transform:uppercase; letter-spacing:.06em}
 .dayBtn .w{font-weight:800; font-size:14px}
-.citeGrid{background:#f6e9cd; border:2px dashed var(--terra); border-radius:12px; padding:10px 12px; font-size:15px; margin:10px 0; line-height:1.6}
+.citeGrid{background:#fbf6ea; border:2px dashed var(--terra); border-radius:12px; padding:10px 12px; font-size:15px; margin:10px 0; line-height:1.6}
 .passageText{background:#fffdf4; border:2px solid var(--line); border-radius:10px; padding:10px 12px; margin:6px 0; color:#2a2118; max-height:340px; overflow-y:auto; font-size:16px; line-height:1.7}
 .passageText b{color:var(--terra-d)}
 .citeGrid b{color:var(--terra-d)}
@@ -183,7 +180,7 @@ label{font-size:13.5px; font-weight:800; color:var(--choc); display:block; margi
 .calGrid .dow{font-size:12px; text-align:center; color:var(--choc); font-weight:800}
 .calDay{background:#fff; border:2px solid var(--line); border-radius:10px; min-height:56px; padding:4px; font-size:12px; cursor:pointer}
 .calDay .n{font-weight:800; font-size:14px}
-.calDay.has{background:#fff6dd; border-color:var(--gold)}
+.calDay.has{background:#fdf6e0; border-color:var(--gold)}
 .calDay.hasParish{border-color:var(--terra-d); border-width:2px}
 .calDay .ev.parishEv{background:rgba(180,85,45,.14); font-weight:700}
 .calDay.sel{background:var(--choc); color:#fff; border-color:var(--choc)}
@@ -195,7 +192,7 @@ label{font-size:13.5px; font-weight:800; color:var(--choc); display:block; margi
   display:grid; grid-template-columns:repeat(5,1fr); padding:8px 6px calc(8px + env(safe-area-inset-bottom));}
 @media(min-width:560px){ .tabbar{border-radius:0 0 28px 28px;} }
 .tabBtn{background:none; border:0; cursor:pointer; padding:8px 1px; border-radius:12px; color:var(--muted); font-size:11px; font-weight:800; min-height:56px; white-space:nowrap; overflow:hidden}
-.tabBtn .ic{font-size:22px; display:block} .tabBtn.active{color:var(--terra-d); background:#f6e9cd}
+.tabBtn .ic{font-size:22px; display:block} .tabBtn.active{color:var(--terra-d); background:#f5ead0}
 
 /* sheets / modal */
 .sheet{position:fixed; inset:0; z-index:50; display:none}
@@ -205,12 +202,12 @@ label{font-size:13.5px; font-weight:800; color:var(--choc); display:block; margi
   background:var(--sand); border-radius:20px 20px 0 0; max-height:82vh; overflow:auto; padding:16px 16px 28px; border-top:3px solid var(--gold)}
 @media(min-width:560px){ .sheet .panel{border-radius:20px; bottom:24px} }
 .optRow{display:flex; gap:10px; align-items:center; padding:12px; background:#fff; border:2px solid var(--line); border-radius:12px; margin-top:8px; cursor:pointer; min-height:56px}
-.optRow.sel{border-color:var(--terra); background:#fff6dd}
+.optRow.sel{border-color:var(--terra); background:#fff8e8}
 .toggle{margin-left:auto; width:52px; height:32px; border-radius:99px; background:#cbbfa5; border:0; cursor:pointer; position:relative; flex:none}
 .toggle::after{content:""; position:absolute; top:4px; left:4px; width:24px; height:24px; border-radius:50%; background:#fff; transition:.15s}
 .toggle[aria-checked="true"]{background:var(--turq)} .toggle[aria-checked="true"]::after{left:24px}
 
-.notice{font-size:14.5px; color:#4a3a26; background:#f6e9cd; border:2px solid var(--gold); border-radius:12px; padding:10px 12px; margin-top:10px; line-height:1.55}
+.notice{font-size:14.5px; color:#4a3a26; background:#fbf3dc; border:2px solid var(--gold); border-radius:12px; padding:10px 12px; margin-top:10px; line-height:1.55}
 .verseBox{border-left:5px solid var(--terra); padding:6px 0 6px 12px; margin:8px 0; color:#3c2f1e; font-style:italic; font-size:15.5px; line-height:1.6}
 .small{font-size:14px; color:var(--muted); line-height:1.55}
 .kv{display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-top:2px solid var(--sand2); font-size:15px}
@@ -266,7 +263,7 @@ textarea{min-height:90px; resize:vertical}
 .dayGrid button.sel{background:var(--gold); border-color:var(--gold); color:#3a2c00}
 /* puerta de invitados */
 .gateOverlay{position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:20px; overflow:auto;
-  background:linear-gradient(160deg,#3a2112,#5d2f1a 70%)}
+  background:linear-gradient(160deg,#3a0e18,#5e1622 70%)}
 .gateOverlay[hidden]{display:none}
 .churchMark img{width:100%; height:100%; object-fit:cover; border-radius:12px; display:block}
 .gateMark img{width:100%; height:100%; object-fit:cover; border-radius:16px; display:block}
@@ -346,3 +343,27 @@ textarea{min-height:90px; resize:vertical}
 .pubPill.sched{background:#fff3cd}
 .pubPill.ended{background:#eee}
 .pubPill.paused{background:#f3d9d9}
+/* ===== Santuario Moderno: bienvenida + accesos rápidos ===== */
+.welcomeCard{border-radius:var(--radius); padding:18px 16px 16px; margin-top:14px; color:#fff8ec;
+  background:linear-gradient(150deg,#3a0e18,#5e1622 60%,#7b2230);
+  border:2px solid var(--gold); box-shadow:0 6px 20px rgba(74,20,32,.28)}
+.welcomeCard .wkSeason{display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:800;
+  letter-spacing:.05em; text-transform:uppercase; background:rgba(255,255,255,.14);
+  border:1px solid rgba(233,206,122,.7); padding:5px 12px; border-radius:99px}
+.litDot{display:inline-block; width:12px; height:12px; border-radius:50%; border:2px solid rgba(255,255,255,.8)}
+.welcomeCard h2{margin:8px 0 2px; font-size:23px; line-height:1.25; color:#fff; background:none; padding:0; border:0; box-shadow:none}
+.welcomeCard .wkDate{font-size:14px; opacity:.9; text-transform:capitalize}
+.nextMass{margin-top:12px; background:rgba(255,255,255,.12); border:1px solid rgba(233,206,122,.55);
+  border-radius:14px; padding:12px 14px}
+.nextMass .nm{font-size:12.5px; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:var(--gold2)}
+.nextMass .big{font-size:20px; font-weight:800; margin-top:2px}
+.nextMass .sub{font-size:14px; opacity:.92; margin-top:2px}
+.quickGrid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px}
+.quickGrid .quickBtn{min-height:88px; display:flex; flex-direction:column; justify-content:center; gap:2px;
+  background:#fff; box-shadow:var(--shadow)}
+.quickGrid .quickBtn .cnt{font-size:12px; font-weight:800; color:var(--terra-d); background:#f5ead0;
+  border-radius:99px; padding:1px 8px; margin-left:6px}
+/* feedback táctil suave + foco visible (accesibilidad) */
+.btn,.fchip,.tabBtn,.quickBtn,.dayGrid button,.subnav button,.optRow{transition:transform .12s ease, background .15s ease}
+.btn:active,.fchip:active,.tabBtn:active,.quickBtn:active,.optRow:active{transform:scale(.97)}
+.btn:focus-visible,.fchip:focus-visible,.tabBtn:focus-visible,.quickBtn:focus-visible{outline:3px solid var(--gold); outline-offset:2px}
