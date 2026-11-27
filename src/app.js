@@ -387,7 +387,132 @@ function pastoralAll(){ return [...Sync.coll("messages").filter(m=>m&&m.priv), .
 function allDocuments(){ return mix(Sync.coll("documents"), state.documentsExtra, []); }
 function msgToName(to){ if(to==="ministers") return t("msgMinisters"); if(!GROUPS.find(x=>x.id===to)) return t("msgToAll"); return gname(to); }
 function parishPub(){ return mix(Sync.coll("parishPrayers"), state.parishPrayers, []); }
-function allNews(){ return mix(Sync.coll("news"), state.newsExtra, NEWS); }
+function allNews(){
+  // Orden: avisos propios (nube + manual del admin) → titulares en vivo
+  // (del más reciente al más antiguo) → NEWS estático solo como respaldo
+  // sin conexión ni caché guardada.
+  const own = [...Sync.coll("news"), ...state.newsExtra];
+  if(newsLive.length) return mix(own, newsLive, []);
+  return mix(own, [], NEWS);
+}
+// ---------- Noticias en vivo (RSS oficiales; no toca lecturas/Biblia) ----------
+// Vatican News + USCCB + Arquidiócesis de Santa Fe, con doble respaldo anti-CORS
+// (rss2json → allorigins + DOMParser) y caché de 30 min en "news.live".
+const NEWS_LIVE_KEY = "news.live";
+const NEWS_LIVE_TTL = 1800000; // 30 min
+let newsLive = [];
+let newsLiveTs = 0;
+let newsLiveLang = "";
+let newsLiveLoading = false;
+function liveFeeds(){
+  const en = getLang() === "en";
+  return [
+    { src: "Vatican News", url: en ? "https://www.vaticannews.va/en.rss.xml" : "https://www.vaticannews.va/es.rss.xml", cat: "Iglesia" },
+    { src: "USCCB", url: "https://www.usccb.org/news.rss", cat: "País", fallback: "https://www.usccb.org/news" },
+    { src: "Arquidiócesis de Santa Fe", url: "https://archdiosf.org/news?format=rss", cat: "Diócesis", fallback: "https://archdiosf.org/news" },
+  ];
+}
+function loadNewsCache(){
+  try{
+    const o = JSON.parse(localStorage.getItem(NEWS_LIVE_KEY) || "null");
+    if(!o || !Array.isArray(o.items)) return false;
+    newsLive = o.items; newsLiveTs = +o.ts || 0; newsLiveLang = o.lang || "";
+    return newsLive.length > 0;
+  }catch(e){ return false; }
+}
+function saveNewsCache(){
+  try{ localStorage.setItem(NEWS_LIVE_KEY, JSON.stringify({ items: newsLive, ts: newsLiveTs, lang: newsLiveLang })); }catch(e){}
+}
+function newsFresh(){
+  if(!newsLive.length || !newsLiveTs) return false;
+  if(newsLiveLang && newsLiveLang !== getLang()) return false;
+  return (Date.now() - newsLiveTs) < NEWS_LIVE_TTL;
+}
+function newsLiveLabel(){
+  if(!newsLiveTs) return "";
+  let hh = "";
+  try{ hh = new Date(newsLiveTs).toLocaleTimeString(localeOf(), { hour: "numeric", minute: "2-digit" }); }catch(e){ return ""; }
+  return (getLang() === "en" ? "Updated: " : "Actualizado: ") + hh;
+}
+function cleanSummary(html){
+  let s = String(html || "");
+  try{ const ta = document.createElement("textarea"); ta.innerHTML = s; s = ta.value; }catch(e){}
+  s = s.replace(/<[^>]*>/g, " ");
+  return s.replace(/\s+/g, " ").trim().slice(0, 240);
+}
+function normLiveItem(title, link, pub, desc, f){
+  const t = String(title || "").trim() || f.src || "Noticias";
+  const url = String(link || "").trim() || f.fallback || f.url;
+  let ts = Date.parse(pub);
+  if(isNaN(ts)) ts = Date.now();
+  let date = "";
+  try{ date = new Date(ts).toLocaleString(localeOf(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }catch(e){}
+  let h = 0; const k = t + "|" + url;
+  for(let i = 0; i < k.length; i++){ h = ((h << 5) - h + k.charCodeAt(i)) | 0; }
+  return { id: "live-" + (h < 0 ? -h : h).toString(36), cat: f.cat, date, title: t, body: cleanSummary(desc), url, src: f.src, live: true, ts };
+}
+function xmlText(item, tag){
+  try{ const els = item.getElementsByTagName(tag); if(els && els[0]) return (els[0].textContent || "").trim(); }catch(e){}
+  return "";
+}
+async function fetchLiveFeed(f){
+  // 1 · rss2json (devuelve JSON ya parseado).
+  try{
+    const r = await fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(f.url), { cache: "no-store" });
+    if(r && r.ok){
+      const j = await r.json();
+      if(j && j.status === "ok" && Array.isArray(j.items) && j.items.length){
+        return j.items.slice(0, 10).map((it) => normLiveItem(it.title, it.link || it.url, it.pubDate, it.description || it.content || "", f));
+      }
+    }
+  }catch(e){}
+  // 2 · Respaldo allorigins + DOMParser (text/xml).
+  try{
+    const r2 = await fetch("https://api.allorigins.win/get?url=" + encodeURIComponent(f.url) + "&_t=" + Date.now(), { cache: "no-store" });
+    if(r2 && r2.ok){
+      const w = await r2.json();
+      const xml = w && w.contents;
+      if(xml){
+        const doc = new DOMParser().parseFromString(xml, "text/xml");
+        const els = [...doc.getElementsByTagName("item")].slice(0, 10);
+        if(els.length) return els.map((el) => normLiveItem(xmlText(el, "title"), xmlText(el, "link"), xmlText(el, "pubDate"), xmlText(el, "description") || xmlText(el, "content:encoded"), f));
+      }
+    }
+  }catch(e){}
+  return [];
+}
+function refreshNewsView(){
+  // Repinta siempre (aunque la pestaña esté oculta) para que al entrar en
+  // Noticias y al volver al Inicio los titulares ya estén actualizados.
+  try{ renderMore(); }catch(e){}
+  try{ renderHome(); }catch(e){}
+}
+function ensureLiveNews(){
+  if(newsLiveLoading) return;
+  if(!newsLive.length || !newsFresh()) fetchLiveNews(false).catch(() => {});
+}
+async function fetchLiveNews(force = false){
+  if(!force && newsFresh()) return newsLive;
+  if(!force && loadNewsCache() && newsFresh()){ refreshNewsView(); return newsLive; }
+  if(newsLiveLoading) return newsLive;
+  newsLiveLoading = true; refreshNewsView();
+  try{
+    const parts = await Promise.all(liveFeeds().map(fetchLiveFeed));
+    const items = parts.flat().filter(Boolean).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    if(items.length){ newsLive = items; newsLiveTs = Date.now(); newsLiveLang = getLang(); saveNewsCache(); }
+  }catch(e){}
+  newsLiveLoading = false; refreshNewsView();
+  return newsLive;
+}
+try{ window.fetchLiveNews = fetchLiveNews; }catch(e){}
+function newsRowHTML(n){
+  const tag = `<span class="tag ${n.cat === "Iglesia" ? "gold" : n.cat === "País" ? "green" : ""}">${esc(newsCatLoc(n.cat))}</span>`;
+  const meta = `<span class="small">· ${esc(newsDateLoc(n.date))}${n.src ? ` · ${esc(n.src)}` : ""}</span>`;
+  const title = n.url
+    ? `<div><b><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a></b></div>`
+    : `<div><b>${esc(n.title)}</b></div>`;
+  return `<div class="eventRow"><div style="flex:1">${tag} ${meta}${title}<div class="small">${esc(n.body)}</div></div></div>`;
+}
 function allIntenciones(){ return mix(Sync.coll("intenciones"), state.intencionesExtra, INTENCIONES_SEED).filter(i=>!state.intencionesHidden.includes(i.id)); }
 function muroAll(){ return mix(Sync.coll("muro"), state.muroExtra, MURO_SEED).filter(m=>!state.muroHidden.includes(m.id)); }
 function fieles(){ const l=[...FIELES_SEED]; if(state.userName && !l.includes(state.userName)) l.unshift(state.userName+" ("+t("youTag")+")"); return l; }
@@ -691,6 +816,7 @@ function render(){
   const sections = [renderTop, renderHome, renderReadings, renderCommunity, renderPray, renderCalendar, renderVocacion, renderMore];
   for(const f of sections){ try{ f(); }catch(e){ console.warn("[render]", f.name, String((e && e.message) || e).slice(0, 200)); } }
   try{ loadBulletinLive(); }catch(e){}
+  try{ ensureLiveNews(); }catch(e){}
   $$(".tabBtn").forEach(b=>b.classList.toggle("active", b.dataset.tab===state.tab));
   $$(".view").forEach(v=>v.classList.toggle("active", v.id==="view-"+state.tab));
 }
@@ -2319,9 +2445,12 @@ function renderMore(){
     </section>
 
     <section class="card" id="sec-noticias"><h3>${t("newsTitle")}</h3>
+      <div class="btnRow" style="align-items:center">
+        <button class="btn btnGhost" data-action="news-refresh" ${newsLiveLoading ? "disabled" : ""}>${newsLiveLoading ? "Actualizando…" : "🔄 Actualizar"}</button>
+        ${newsLiveTs ? `<span class="small">${esc(newsLiveLabel())}</span>` : ""}
+      </div>
       <div class="chipRow">${newsCats.map(c=>`<button class="fchip ${state.newsFilter===c?"active":""}" data-action="news-filter" data-c="${c}">${c==="Todas"?t("allCats"):esc(newsCatLoc(c))}</button>`).join("")}</div>
-      ${news.map(n=>`<div class="eventRow"><div style="flex:1"><span class="tag ${n.cat==="Iglesia"?"gold":n.cat==="País"?"green":""}">${esc(newsCatLoc(n.cat))}</span> <span class="small">· ${esc(newsDateLoc(n.date))}</span>
-        <div><b>${esc(n.title)}</b></div><div class="small">${esc(n.body)}</div></div></div>`).join("") || `<p class="small">${t("noEvents")}</p>`}
+      ${news.map(newsRowHTML).join("") || `<p class="small">${t("noEvents")}</p>`}
       ${ED?`<h4 style="margin:10px 0 2px">${t("pubNews")}</h4>
       <div class="grid2"><div><label>${t("sectionL")}</label><select id="nwCat"><option value="Diócesis">${esc(newsCatLoc("Diócesis"))}</option><option value="País">${esc(newsCatLoc("País"))}</option><option value="Iglesia">${esc(newsCatLoc("Iglesia"))}</option></select></div>
       <div><label>${t("npTitle")}</label><input id="nwTitle" placeholder="${esc(t("nwTitlePh"))}"></div></div>
@@ -2859,6 +2988,7 @@ document.addEventListener("click", e=>{
     if(Sync.online){ if(!Sync.isAdmin) return; srvOp(Sync.del(2, id), renderMore); }
     state.pastoralExtra=state.pastoralExtra.filter(r=>r.id!==id); store.set("pastoral.extra", state.pastoralExtra); renderMore(); }
   else if(a==="news-filter"){ state.newsFilter=el.dataset.c; renderMore(); }
+  else if(a==="news-refresh"){ fetchLiveNews(true).catch(()=>{}); }
   else if(a==="news-add"){ if(!canEdit()) return; const c=$("#nwCat")?.value||"Diócesis", t2=val("#nwTitle"), x=val("#nwBody"); if(!t2||!x) return;
     const rec={id:"n"+Date.now(), cat:c, date:"", title:t2, body:x};
     if(pubBoth(5, rec, renderMore)) return;
@@ -2969,7 +3099,9 @@ try{ // enlace de invitación: #i=CODIGO&n=Nombre → prellena la puerta de entr
     try{ history.replaceState(null, "", window.location.pathname + window.location.search); }catch{}
   }
 }catch{}
+loadNewsCache();
 render();
+ensureLiveNews();
 refreshGCal();
 Sync.connect();
 setTimeout(fireAutoAlert, 2000);
