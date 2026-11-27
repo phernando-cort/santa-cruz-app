@@ -224,6 +224,7 @@ self.rpc={
 };
 </script>
 <link rel="stylesheet" href="src/styles.css">
+<style>html[dir="rtl"] input[type="tel"],html[dir="rtl"] input[type="time"],html[dir="rtl"] input[inputmode="numeric"],html[dir="rtl"] input[inputmode="tel"],html[dir="rtl"] .dateBox,html[dir="rtl"] .dn{direction:ltr;unicode-bidi:isolate}</style>
 
 <div id="appCol">
   <header class="topbar">
@@ -259,8 +260,8 @@ self.rpc={
   <div class="sheet" id="parishSheet" role="dialog" aria-label="Seguir parroquia">
     <div class="scrim" data-action="sheet-close"></div>
     <div class="panel">
-      <h3 class="serif" style="margin:0">Seguir una parroquia</h3>
-      <p class="small">Esta app es de la Parroquia Santa Cruz de la Cañada. Si algún día sigues otra parroquia, podrás cambiarla aquí.</p>
+      <h3 class="serif" style="margin:0" id="parishSheetTitle">Seguir una parroquia</h3>
+      <p class="small" id="parishSheetSub">Esta app es de la Parroquia Santa Cruz de la Cañada. Si algún día sigues otra parroquia, podrás cambiarla aquí.</p>
       <div id="parishList"></div>
       <div class="btnRow"><button class="btn btnGhost" data-action="sheet-close">Cerrar</button></div>
     </div>
@@ -289,8 +290,8 @@ self.rpc={
   <div class="sheet" id="builderSheet" role="dialog" aria-label="Personalizar inicio">
     <div class="scrim" data-action="sheet-close"></div>
     <div class="panel">
-      <h3 class="serif" style="margin:0">Personalizar inicio</h3>
-      <p class="small">Elige qué secciones ver en tu inicio y ordénalas a tu gusto. Se aplica al instante.</p>
+      <h3 class="serif" style="margin:0" id="builderSheetTitle">Personalizar inicio</h3>
+      <p class="small" id="builderSheetSub">Elige qué secciones ver en tu inicio y ordénalas a tu gusto. Se aplica al instante.</p>
       <div id="builderList"></div>
       <div class="btnRow">
         <button class="btn btnNavy" data-action="sheet-close">Listo</button>
@@ -308,16 +309,40 @@ self.rpc={
 <script src="src/vendor/saints-extra.js"></script>
 <script src="src/parish-schedule.js"></script>
 <script>
-/* Si la app tarda (red lenta o fallo), nunca se queda congelada en "Cargando". */
-setTimeout(function(){
-  try{
-    var v = document.getElementById("view-home");
-    if(v && v.innerHTML.indexOf("Cargando parroquia") !== -1){
-      v.innerHTML = '<div class="card"><h3>⛪ Parroquia Santa Cruz de la Cañada</h3>'
-        + '<p class="sub">No pudimos cargar todavía. Revisa tu conexión e inténtalo de nuevo.</p>'
-        + '<div class="btnRow"><button class="btn btnNavy" onclick="location.reload()">Reintentar</button></div></div>';
-    }
-  }catch(e){}
-}, 2000);
+/* Carga en el idioma guardado (11 idiomas); si la app tarda, nunca se queda congelada. */
+(function(){
+  var L = "es";
+  try { var v = JSON.parse(localStorage.getItem("app.lang") || '"es"'); if (typeof v === "string" && v) L = v; } catch(e){}
+  var D = {
+    es: ["Cargando parroquia…", "Preparamos Misas, lecturas y actividades.", "No pudimos cargar todavía. Revisa tu conexión e inténtalo de nuevo.", "Reintentar"],
+    en: ["Loading parish…", "Preparing Masses, readings and events.", "We could not load yet. Check your connection and try again.", "Retry"],
+    pt: ["Carregando paróquia…", "Preparamos Missas, leituras e atividades.", "Ainda não conseguimos carregar. Verifica tua conexão e tenta de novo.", "Tentar de novo"],
+    it: ["Caricamento parrocchia…", "Prepariamo Messe, letture e attività.", "Non siamo riusciti a caricare. Controlla la connessione e riprova.", "Riprova"],
+    la: ["Paroecia carricatur…", "Missas, lectiones et acta paramus.", "Onerare nondum potuimus. Connexionem inspice et retempta.", "Re tempta"],
+    fr: ["Chargement de la paroisse…", "Nous préparons Messes, lectures et activités.", "Chargement impossible pour l’instant. Vérifie ta connexion et réessaie.", "Réessayer"],
+    zh: ["正在加载堂区…", "正在准备弥撒、读经和活动。", "暂时无法加载，请检查网络后重试。", "重试"],
+    tl: ["Naglo-load ng parokya…", "Inihahanda ang Misa, pagbasa at gawain.", "Hindi pa kami makapag-load. Suriin ang koneksyon at subukang muli.", "Subukan muli"],
+    vi: ["Đang tải giáo xứ…", "Đang chuẩn bị Thánh lễ, bài đọc và sinh hoạt.", "Chưa tải được. Kiểm tra mạng và thử lại.", "Thử lại"],
+    ar: ["جارٍ تحميل الرعية…", "نجهز القداسات والقراءات والأنشطة.", "تعذّر التحميل. تحقق من الاتصال وحاول مجددًا.", "إعادة المحاولة"],
+    ko: ["본당 불러오는 중…", "미사, 독서, 행사를 준비합니다.", "아직 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.", "다시 시도"]
+  };
+  var T = D[L] || D.es;
+  try {
+    var h = document.querySelector("#view-home .card h3"), p = document.querySelector("#view-home .card .sub");
+    var isLoading = h && /Cargando|Loading/.test(h.textContent);
+    if (isLoading) h.textContent = T[0];
+    if (isLoading && p) p.textContent = T[1];
+  } catch(e){}
+  setTimeout(function(){
+    try{
+      var v = document.getElementById("view-home");
+      if(v && (v.innerHTML.indexOf("Cargando") !== -1 || v.innerHTML.indexOf("Loading") !== -1)){
+        v.innerHTML = '<div class="card"><h3>⛪ Parroquia Santa Cruz de la Cañada</h3>'
+          + '<p class="sub">' + T[2] + '</p>'
+          + '<div class="btnRow"><button class="btn btnNavy" onclick="location.reload()">' + T[3] + '</button></div></div>';
+      }
+    }catch(e){}
+  }, 2000);
+})();
 </script>
 <script type="module" src="src/app.js"></script>
