@@ -96,7 +96,8 @@ h2.serif{
 .hero .massRow{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
 .hero .massFull{flex-direction:column; align-items:stretch}
 .massDay{display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px; font-size:14.5px}
-.massDay b{min-width:64px; text-transform:capitalize}
+.massDay b{min-width:64px}
+.hero .massDay>b:first-child{flex-basis:100%; font-size:15.5px}
 .chip{background:#fdf3dd; border:2px solid var(--gold); color:var(--ink); padding:8px 12px; border-radius:99px; font-size:14px; font-weight:700}
 .heroSeal{position:absolute; top:14px; right:14px; width:84px; height:84px; border-radius:50%; z-index:2;
   box-shadow:0 6px 18px rgba(0,0,0,.5), 0 0 22px rgba(240,212,138,.65); border:3px solid var(--gold2); background:#3a2112}

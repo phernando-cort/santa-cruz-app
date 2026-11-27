@@ -724,15 +724,15 @@ function ministryForTime(t){
   return { mass:cand, roles:{ ...(state.ministry[cand]||{}), ...srv } };
 }
 // ---------- Horario completo + agenda semanal (Inicio) ----------
-// Hero: horario completo de Misas (vigilia sábado, domingo y diario).
+// Hero: horario agrupado — Misas de domingo (vigilia + domingo) y entre semana.
 function massFullHTML(p){
+  const EN = getLang() === "en";
   const chip = (arr) => (arr || []).map(x=>`<span class="chip">✳ ${esc(x)}</span>`).join("");
-  let h = "";
-  if(p.massTimes.Saturday && p.massTimes.Saturday.length)
-    h += `<div class="massDay"><b>${esc(dayName("sat"))}</b>${chip(p.massTimes.Saturday)}</div>`;
-  if(p.massTimes.Sunday && p.massTimes.Sunday.length)
-    h += `<div class="massDay"><b>${esc(dayName("sun"))}</b>${chip(p.massTimes.Sunday)}</div>`;
-  for(const d of (p.massTimes.Daily || [])) h += `<div class="massDay">${chip([d])}</div>`;
+  const sunLbl = EN ? "Sunday Masses:" : "Misas de domingo:";
+  const wkLbl = EN ? "Weekday Masses:" : "Misas entre semana:";
+  let h = `<div class="massDay"><b>${esc(sunLbl)}</b>${chip(p.massTimes.Saturday)}${chip(p.massTimes.Sunday)}</div>`;
+  if(p.massTimes.Daily && p.massTimes.Daily.length)
+    h += `<div class="massDay"><b>${esc(wkLbl)}</b>${chip(p.massTimes.Daily)}</div>`;
   return h;
 }
 // Agenda de 7 días para "Esta semana en la parroquia". No toca el Calendario.
@@ -952,11 +952,7 @@ function renderHome(){
       <div class="heroBody"><p>${esc(parStr(p.greeting))}</p>
       <div class="massRow massFull">${massFullHTML(p)}</div>
       <div class="btnRow">
-        <button class="btn btnGold" data-action="tab" data-tab="calendar">${t("massAndEvents")}</button>
-        <button class="btn btnGhost" data-action="tab" data-tab="readings">${t("todayReadings")}</button>
-      </div>
-      <div class="btnRow">
-        ${p.web?`<button class="btn btnGhost" data-action="ext" data-url="${esc(p.web)}">${t("livestream")}</button>`:""}
+        <button class="btn btnGold" data-action="tab" data-tab="readings">${t("todayReadings")}</button>
         ${p.phone?`<button class="btn btnGhost" data-action="ext" data-url="tel:${esc(p.phone.replace(/[^+\d]/g,""))}">${t("callOffice")} ${esc(p.phone)}</button>`:""}
       </div></div>
     </section>`});
