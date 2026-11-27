@@ -307,4 +307,17 @@ self.rpc={
 <script src="src/vendor/saints-es.js"></script>
 <script src="src/vendor/saints-extra.js"></script>
 <script src="src/parish-schedule.js"></script>
+<script>
+/* Si la app tarda (red lenta o fallo), nunca se queda congelada en "Cargando". */
+setTimeout(function(){
+  try{
+    var v = document.getElementById("view-home");
+    if(v && v.innerHTML.indexOf("Cargando parroquia") !== -1){
+      v.innerHTML = '<div class="card"><h3>⛪ Parroquia Santa Cruz de la Cañada</h3>'
+        + '<p class="sub">No pudimos cargar todavía. Revisa tu conexión e inténtalo de nuevo.</p>'
+        + '<div class="btnRow"><button class="btn btnNavy" onclick="location.reload()">Reintentar</button></div></div>';
+    }
+  }catch(e){}
+}, 2000);
+</script>
 <script type="module" src="src/app.js"></script>
