@@ -1,7 +1,7 @@
 // Santa Cruz App — Service worker PWA (funciona sin internet).
 // Este archivo va en la RAÍZ del repo (al lado de index.html), NO dentro de src/.
 // En cada nueva versión publicada, subir V a sc-v6, sc-v7...
-const V = "sc-v7";
+const V = "sc-v8";
 const CACHE = "santacruz-" + V;
 const CORE = [
   "./",
@@ -65,6 +65,27 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return; // Supabase/Google: siempre por red
+  // Network-First para la carcasa de la app: los feligreses ven las mejoras al instante.
+  const key = url.pathname;
+  const fresh = key === "/" || key.endsWith("/index.html") || key.endsWith("src/app.js") || key.endsWith("src/styles.css");
+  if (fresh) {
+    e.respondWith(
+      fetch(e.request, { cache: "no-store" }).then((r) => {
+        if (r && r.ok) {
+          const copy = r.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        }
+        return r;
+      }).catch(() => {
+        return caches.match(e.request).then((hit) => {
+          if (hit) return hit;
+          if (e.request.mode === "navigate") return caches.match("index.html");
+          throw new Error("offline");
+        });
+      })
+    );
+    return;
+  }
   e.respondWith(
     caches.match(e.request).then((hit) => {
       if (hit) return hit;
