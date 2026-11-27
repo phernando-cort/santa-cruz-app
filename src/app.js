@@ -214,6 +214,8 @@ Visitas.onChange = () => { try { if(state.tab === "more") renderMore(); } catch(
 try { Visitas.logOpen(); } catch(e){}
 // Instalación PWA: guarda el evento para el botón "Instalar ahora".
 try { window.addEventListener("beforeinstallprompt", (e)=>{ try{ e.preventDefault(); window._pwaInstallEv = e; }catch(_){} }); } catch(e){}
+// Voces TTS: precarga la lista para que el Rosario/oraciones suenen al primer toque.
+try { speechSynthesis.getVoices(); if("onvoiceschanged" in speechSynthesis) speechSynthesis.onvoiceschanged = () => { try{ speechSynthesis.getVoices(); }catch(e){} }; } catch(e){}
 window.Content = Content; // diagnóstico (consola/tests)
 setLang(state.lang);
 // Parroquia fija: Santa Cruz de la Cañada (el selector vive en ☰ Más).
@@ -432,7 +434,7 @@ function newsLiveLabel(){
   if(!newsLiveTs) return "";
   let hh = "";
   try{ hh = new Date(newsLiveTs).toLocaleTimeString(localeOf(), { hour: "numeric", minute: "2-digit" }); }catch(e){ return ""; }
-  return (getLang() === "en" ? "Updated: " : "Actualizado: ") + hh;
+  return t("updatedAt") + hh;
 }
 function cleanSummary(html){
   let s = String(html || "");
@@ -505,13 +507,41 @@ async function fetchLiveNews(force = false){
   return newsLive;
 }
 try{ window.fetchLiveNews = fetchLiveNews; }catch(e){}
+// Botón discreto para leer avisos/cartas/noticias en la lengua materna:
+// solo aparece cuando el idioma actual no es es ni en.
+function translateHTML(text){
+  const L = getLang();
+  if(L === "es" || L === "en") return "";
+  const u = "https://translate.google.com/?sl=auto&tl=" + encodeURIComponent(L) + "&text=" + encodeURIComponent(String(text || "").slice(0, 1800));
+  return `<a class="btn btnGhost" href="${esc(u)}" target="_blank" rel="noopener">🌐 ${esc(t("translateBtn"))}</a>`;
+}
+// Textos estáticos del armazón (hojas/modales): las pestañas ya las traduce
+// renderTop; aquí van títulos, subtítulos, botones y etiquetas aria.
+function renderStatic(){
+  const set = (sel, txt) => { const el = $(sel); if(el) el.textContent = txt; };
+  const setBtn = (sel, txt) => { const el = $(sel); if(el) el.textContent = txt; };
+  set("#parishSheetTitle", t("followParish"));
+  set("#parishSheetSub", t("followParishSub"));
+  try{ $("#parishSheet")?.setAttribute("aria-label", t("followParish")); }catch(e){}
+  setBtn("#parishSheet [data-action='sheet-close']", t("close"));
+  setBtn("#langSheet [data-action='sheet-close']", t("done"));
+  setBtn("#fontSheet [data-action='sheet-close']", t("done"));
+  try{ $("#fontSheet")?.setAttribute("aria-label", t("fontT")); }catch(e){}
+  set("#builderSheetTitle", t("customizeHome"));
+  set("#builderSheetSub", t("customizeSub"));
+  try{ $("#builderSheet")?.setAttribute("aria-label", t("customizeHome")); }catch(e){}
+  setBtn("#builderSheet .btnNavy[data-action='sheet-close']", t("done"));
+  setBtn("#builderSheet [data-action='builder-reset']", t("reset"));
+  try{ document.querySelector(".bellBtn[data-action='bell']")?.setAttribute("aria-label", t("messages")); }catch(e){}
+}
 function newsRowHTML(n){
   const tag = `<span class="tag ${n.cat === "Iglesia" ? "gold" : n.cat === "País" ? "green" : ""}">${esc(newsCatLoc(n.cat))}</span>`;
   const meta = `<span class="small">· ${esc(newsDateLoc(n.date))}${n.src ? ` · ${esc(n.src)}` : ""}</span>`;
   const title = n.url
     ? `<div><b><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a></b></div>`
     : `<div><b>${esc(n.title)}</b></div>`;
-  return `<div class="eventRow"><div style="flex:1">${tag} ${meta}${title}<div class="small">${esc(n.body)}</div></div></div>`;
+  const tr = (n.live && (n.title || n.body)) ? `<div class="btnRow">${translateHTML((n.title || "") + "\n" + (n.body || ""))}</div>` : "";
+  return `<div class="eventRow"><div style="flex:1">${tag} ${meta}${title}<div class="small">${esc(n.body)}</div>${tr}</div></div>`;
 }
 function allIntenciones(){ return mix(Sync.coll("intenciones"), state.intencionesExtra, INTENCIONES_SEED).filter(i=>!state.intencionesHidden.includes(i.id)); }
 function muroAll(){ return mix(Sync.coll("muro"), state.muroExtra, MURO_SEED).filter(m=>!state.muroHidden.includes(m.id)); }
@@ -563,18 +593,25 @@ function thankText(g){
     .replace("{folio}", g.folio);
 }
 
-// ---------- voz alta ----------
+// ---------- voz alta (11 idiomas; latín suena con voz it-IT, respaldo es-ES) ----------
 const VOICE_LANG = { es:"es", en:"en", pt:"pt", it:"it", la:"it", fr:"fr", zh:"zh", tl:"tl", vi:"vi", ar:"ar", ko:"ko" };
+const VOICE_FIND = { tl:"fil", la:"it" };
 let speakToken = 0;
 function speak(text, onend){
   stopSpeak();
+  if(!String(text || "").trim()){ try{ onend && onend(); }catch(e){} return; }
   try{
     const u = new SpeechSynthesisUtterance(text);
     const want = VOICE_LANG[getLang()]||"es";
     u.lang = {es:"es-ES",en:"en-US",pt:"pt-BR",it:"it-IT",la:"it-IT",fr:"fr-FR",zh:"zh-CN",tl:"fil-PH",vi:"vi-VN",ar:"ar-SA",ko:"ko-KR"}[getLang()]||"es-ES";
     u.rate = 0.95;
-    const vs = speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith(want));
-    if (vs) u.voice = vs;
+    const find = VOICE_FIND[getLang()] || want;
+    let vs = null;
+    try{ vs = speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith(find)); }catch(e){}
+    if(!vs && getLang() === "la"){ try{ vs = speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith("es")); }catch(e){} }
+    // La asignación de voz nunca debe impedir el habla: si el objeto de voz
+    // falla (p. ej. WebView sin marcas válidas), se habla igual con u.lang.
+    if(vs){ try{ u.voice = vs; }catch(e){} }
     u.onend = () => { state.speaking=false; onend && onend(); };
     u.onerror = () => { state.speaking=false; };
     speechSynthesis.speak(u); state.speaking = true;
@@ -811,7 +848,9 @@ function render(){
   try{ applyFont(); }catch(e){}
   try{ renderGate(); }catch(e){}
   try{ document.documentElement.lang = getLang(); }catch(e){}
+  try{ document.documentElement.dir = (LANGS.find(l=>l.id===getLang())||{}).dir || "ltr"; }catch(e){}
   try{ $("#appCol").dir = (LANGS.find(l=>l.id===getLang())||{}).dir || "ltr"; }catch(e){}
+  try{ renderStatic(); }catch(e){}
   try{ renderVisitorBar(); }catch(e){}
   const sections = [renderTop, renderHome, renderReadings, renderCommunity, renderPray, renderCalendar, renderVocacion, renderMore];
   for(const f of sections){ try{ f(); }catch(e){ console.warn("[render]", f.name, String((e && e.message) || e).slice(0, 200)); } }
@@ -940,7 +979,6 @@ function fiestaThemeOf(f){ const th = String((f && f.tema_visual) || "ordinario"
 // Pop-up de entrada: la fiesta vigente saluda al abrir la app (una vez por
 // sesión). No ocupa espacio en el Inicio: al cerrar, la app queda limpia.
 function fiestaEntryHTML(f){
-  const EN = getLang() === "en";
   const emo = { navidad:"🎄", cuaresma:"✝️", pascua:"🌅", patronal:"⛪", ordinario:"✠" }[fiestaThemeOf(f)];
   return `<div class="fiestaOverlay" data-action="fiesta-dismiss" data-id="${esc(f.id)}">`
     + `<div class="fiestaModal fiestaEntry theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(f.titulo)}">`
@@ -949,30 +987,31 @@ function fiestaEntryHTML(f){
     + (f.subtitulo ? `<p class="fiestaSub">${esc(f.subtitulo)}</p>` : "")
     + (f.mensaje ? `<p class="fiestaMsg">${esc(f.mensaje)}</p>` : "")
     + `<div class="btnRow col">`
-    + (f.oracion_hogar ? `<button class="btn btnGold bigBtn" data-action="fiesta-oracion" data-id="${esc(f.id)}">🙏 ${esc(EN ? "Prayer to pray at home" : "Oración para rezar en el hogar")}</button>` : "")
-    + `<button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">🔊 ${esc(EN ? "Listen" : "Escuchar")}</button>`
-    + `<button class="btn btnGhost light" data-action="fiesta-dismiss" data-id="${esc(f.id)}">✕ ${esc(EN ? "Close · Continue to the app" : "Cerrar · Continuar a la app")}</button>`
+    + (f.oracion_hogar ? `<button class="btn btnGold bigBtn" data-action="fiesta-oracion" data-id="${esc(f.id)}">🙏 ${esc(t("fiestaHomePrayer"))}</button>` : "")
+    + `<button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">${esc(t("listen"))}</button>`
+    + `<button class="btn btnGhost light" data-action="fiesta-dismiss" data-id="${esc(f.id)}">✕ ${esc(t("fiestaCloseContinue"))}</button>`
+    + (f.mensaje ? translateHTML(((f.titulo || "") + "\n" + (f.mensaje || ""))) : "")
     + `</div></div></div>`;
 }
 function cartaPastoralHTML(c){
-  const EN = getLang() === "en";
   const fmt = (iso) => { try { return new Date(iso + "T12:00:00").toLocaleDateString(localeOf(), { day:"numeric", month:"short" }); } catch(e){ return iso; } };
   return `<section class="card cartaProg" id="pastoral-${esc(String(c.id||""))}"><h3>💌 ${esc(c.titulo)}</h3>`
     + (c.subtitulo ? `<p class="sub">${esc(c.subtitulo)}</p>` : "")
     + `<p class="small">📅 ${esc(fmt(c.fecha_inicio))} → ${esc(fmt(c.fecha_fin))}</p>`
     + `<p style="font-size:14.5px;line-height:1.65;white-space:pre-line">${esc(c.mensaje)}</p>`
-    + (c.oracion_hogar ? `<details class="ordDet"><summary>🙏 ${esc(EN ? "Home prayer" : "Oración para el hogar")}</summary><div class="ordSec"><p class="prayerText">${esc(c.oracion_hogar)}</p><div class="btnRow"><button class="btn btnGhost" data-action="fiesta-escuchar" data-id="${esc(c.id)}">🔊 ${esc(EN ? "Listen" : "Escuchar")}</button></div></div></details>` : "")
+    + `<div class="btnRow">${translateHTML(((c.titulo || "") + "\n" + (c.mensaje || "")))}</div>`
+    + (c.oracion_hogar ? `<details class="ordDet"><summary>🙏 ${esc(t("fiestaHomePrayer"))}</summary><div class="ordSec"><p class="prayerText">${esc(c.oracion_hogar)}</p><div class="btnRow"><button class="btn btnGhost" data-action="fiesta-escuchar" data-id="${esc(c.id)}">${esc(t("listen"))}</button></div></div></details>` : "")
     + `</section>`;
 }
 function fiestaModalHTML(f){
-  const EN = getLang() === "en";
   return `<div class="fiestaOverlay" data-action="fiesta-cerrar">`
     + `<div class="fiestaModal theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(f.titulo)}">`
-    + `<h3>🙏 ${esc(EN ? "Prayer to pray at home" : "Oración para rezar en el hogar")}</h3>`
+    + `<h3>🙏 ${esc(t("fiestaHomePrayer"))}</h3>`
     + `<p class="small">${esc(f.titulo)}</p>`
     + `<p class="homePrayer">${esc(f.oracion_hogar)}</p>`
-    + `<div class="btnRow"><button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">🔊 ${esc(EN ? "Listen" : "Escuchar")}</button>`
-    + `<button class="btn btnGold" data-action="fiesta-cerrar">${esc(EN ? "Close" : "Cerrar")}</button></div>`
+    + `<div class="btnRow"><button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">${esc(t("listen"))}</button>`
+    + `<button class="btn btnGold" data-action="fiesta-cerrar">${esc(t("close"))}</button></div>`
+    + `<div class="btnRow">${translateHTML(((f.titulo || "") + "\n" + (f.oracion_hogar || "")))}</div>`
     + `</div></div>`;
 }
 function renderHome(){
@@ -1146,6 +1185,7 @@ function renderHome(){
       <h3>${esc(pm.title)}</h3>
       <p style="font-size:14.5px;line-height:1.65;white-space:pre-line">${esc(pm.body)}</p>
       <p style="font-size:14px;margin:6px 0 0"><b>— ${esc(pm.sign)}</b></p>
+      <div class="btnRow">${translateHTML((pm.title || "") + "\n" + (pm.body || ""))}</div>
     </section>`});
   // ✦ Inspiración diaria: va de ÚLTIMA, después de la carta (rota cada día del año).
   if(state.modules.inspire!==false) cards.push({id:"inspire", html:`
@@ -2156,7 +2196,7 @@ function renderCommunity(){
     <section class="card" id="sec-mensajes"><h3>${t("msgTitle")}</h3><p class="sub">${t("msgSub")}</p>
       ${canEdit()&&pastoralAll().length?`<div class="notice">🤲 ${t("teamHint")} <button class="backLink" data-action="jump" data-to="sec-pastoral">→</button></div>`:""}
       ${allMessages().map(m=>`<div class="eventRow"><div style="flex:1"><div class="small">${esc(m.from)} · ${esc(newsDateLoc(m.time))} · ${esc(m.channel)}${m.to&&m.to!=="all"?` · 👥 ${esc(msgToName(m.to))}`:""}</div><b>${esc(m.title)}</b>
-        ${state.openMsg===m.id?`<p class="small" style="color:inherit">${esc(m.body)}</p>`:""}
+        ${state.openMsg===m.id?`<p class="small" style="color:inherit">${esc(m.body)}</p><div class="btnRow">${translateHTML(((m.title || "") + "\n" + (m.body || "")))}</div>`:""}
         </div><button class="btn btnGhost" data-action="msg-open" data-id="${m.id}">${state.openMsg===m.id?t("hideBtn"):t("open")}</button></div>`).join("")}
       <h4 style="margin:10px 0 2px">${t("writeMsg")}</h4>
       <label>${t("npTitle")}</label><input id="msgTitle" placeholder="${esc(t("msgTitlePh"))}">
@@ -2446,7 +2486,7 @@ function renderMore(){
 
     <section class="card" id="sec-noticias"><h3>${t("newsTitle")}</h3>
       <div class="btnRow" style="align-items:center">
-        <button class="btn btnGhost" data-action="news-refresh" ${newsLiveLoading ? "disabled" : ""}>${newsLiveLoading ? "Actualizando…" : "🔄 Actualizar"}</button>
+        <button class="btn btnGhost" data-action="news-refresh" ${newsLiveLoading ? "disabled" : ""}>${newsLiveLoading ? esc(t("newsUpdating")) : esc(t("newsUpdate"))}</button>
         ${newsLiveTs ? `<span class="small">${esc(newsLiveLabel())}</span>` : ""}
       </div>
       <div class="chipRow">${newsCats.map(c=>`<button class="fchip ${state.newsFilter===c?"active":""}" data-action="news-filter" data-c="${c}">${c==="Todas"?t("allCats"):esc(newsCatLoc(c))}</button>`).join("")}</div>
