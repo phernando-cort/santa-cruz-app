@@ -1912,7 +1912,8 @@ function pastoralHTML(){
 }
 function renderCommunity(){
   const ED = canEdit();
-  const muro = muroAll().slice(0,6);
+  const cantos = ALL_CANTOS();
+  const cantosLbl = getLang()==="en" ? `🎵 Songs (${cantos.length}) · click to view` : `🎵 Cantos (${cantos.length}) · clic para ver`;
   const massOpts = Object.keys(state.ministry);
   if(!massOpts.includes(state.ministryMass)) state.ministryMass = massOpts[0];
   const mm = { ...(state.ministry[state.ministryMass] || {}), ...((Sync.online && Sync.ministrySrv[state.ministryMass]) || {}) };
@@ -1920,30 +1921,7 @@ function renderCommunity(){
   $("#view-community").innerHTML = `
     <h2 class="serif" style="margin:4px 0">${t("communityTitle")}</h2>
     <p class="small" style="margin:2px 0 6px">${t("communitySub")}</p>
-    <div class="subnav">${[["sec-perfil","👤"],["sec-directorio","🗂️"],["sec-grupos","👥"],["sec-ministerios","🙌"],["sec-mensajes","✉️"],["sec-muro","💬"],["sec-medios","🎶"]].map(([id,l])=>`<button data-action="jump" data-to="${id}">${l}</button>`).join("")}</div>
-
-    <section class="card" id="sec-perfil"><h3>${t("regTitle")}</h3>
-      <p class="sub">${fieles().length} ${t("regSub")}</p>
-      ${state.userName?`<div class="kv"><span>${t("myAccT")}</span><b>${esc(state.userName)}</b></div>
-        ${myRole()?`<div class="kv"><span>${t("accRoleIs")}</span><b>${esc(roleLabel(myRole()))}</b></div>`:""}
-        ${state._chpwMsg?`<div class="notice">${esc(state._chpwMsg)}</div>`:""}
-        ${acc&&acc.pass?`<h4 style="margin:10px 0 2px">${t("chPwT")}</h4>
-        <label>${t("pwCurL")}</label><input id="chPwCur" type="password" autocomplete="current-password">
-        <label>${t("pwNewL")}</label><input id="chPwNew" type="password" autocomplete="new-password">
-        <div class="btnRow"><button class="btn btnNavy" data-action="chpw-save">${t("pwChangeBtn")}</button></div>`:""}
-        <div class="chipRow">${fieles().slice(0,10).map(f=>`<span class="tag">${esc(f)}</span>`).join("")}</div>
-        <div class="btnRow"><button class="btn btnGhost" data-action="acc-logout">${t("accLogoutBtn")}</button></div>`
-      :`<label>${t("yourName")}</label><input id="regName" placeholder="${esc(t("namePh"))}">
-        <div class="btnRow"><button class="btn btnGold" data-action="register">${t("register")}</button></div>`}
-    </section>
-
-    <section class="card" id="sec-directorio">
-<h3>${t("dirTitle")}</h3><p class="sub">${t("dirSub")}</p>
-      <div class="searchRow"><input id="dirQ" placeholder="${esc(t("searchDir"))}" value="${esc(state.dirQ)}"></div>
-      <div class="searchRow"><select id="dirGroupSel" style="flex:1"><option value="Todas">${esc(t("allCats"))}</option>${GROUPS.map(g=>`<option value="${g.id}" ${state.dirGroup===g.id?"selected":""}>${esc(gname(g.id))}</option>`).join("")}</select></div>
-      ${dirListHTML()}
-      ${dirFormOpen()? dirFormHTML() : (ED?`<div class="btnRow"><button class="btn btnNavy" data-action="dir-form">${t("addMember")}</button></div>`:lockNote())}
-    </section>
+    <div class="subnav">${[["sec-grupos","👥"],["sec-ministerios","🙌"],["sec-mensajes","✉️"],["sec-medios","🎶"],["sec-perfil","👤"]].map(([id,l])=>`<button data-action="jump" data-to="${id}">${l}</button>`).join("")}</div>
 
     <section class="card" id="sec-grupos"><h3>${t("groupsTitle")}</h3><p class="sub">${t("groupsSub")}</p>
       <div class="chipRow"><button class="fchip ${state.groupCat==="Todas"?"active":""}" data-action="group-cat" data-c="Todas">${t("allCats")}</button>
@@ -1986,15 +1964,6 @@ function renderCommunity(){
       <div class="btnRow"><button class="btn btnNavy" data-action="msg-add">${t("sendMsg")}</button></div>
     </section>
 
-    <section class="card" id="sec-muro"><h3>${t("muroTitle")}</h3><p class="sub">${t("muroSub")}</p>
-      ${muro.map(m=>`<div class="eventRow"><div class="avatar">${esc((m.name||"F").slice(0,1))}</div>
-        <div style="flex:1"><b>${esc(m.name)}</b> <span class="tag">${esc(m.kind)}</span> <span class="small">· ${esc(m.when||"")}</span><div>${esc(m.text)}</div></div>
-        ${(delOk(ED&&m.id))?`<button class="btn btnGhost" data-action="muro-del" data-id="${m.id}">${t("delete")}</button>`:""}</div>`).join("")}
-      <label>${t("yourMsg")}</label><textarea id="muroText" placeholder="${esc(t("muroPh"))}"></textarea>
-      <div class="btnRow"><select id="muroKind" style="flex:1"><option>${t("kind_greet")}</option><option>${t("kind_note")}</option><option>${t("kind_prayer")}</option></select>
-      <button class="btn btnNavy" data-action="muro-add">${t("send")}</button></div>
-    </section>
-
     <section class="card" id="sec-medios"><h3>${t("mediaTitle")}</h3><p class="sub">${t("mediaSub")}</p>
       <h4 style="margin:8px 0 2px">${t("streamT")}</h4>
       ${streamEff().yt?`<p class="small">${esc(streamEff().label||t("streamSub"))}</p>
@@ -2006,12 +1975,14 @@ function renderCommunity(){
         ${ED?`<label>${t("streamT")}</label><input id="streamUrl" placeholder="${esc(t("streamPh"))}">
         <div class="btnRow"><button class="btn btnNavy" data-action="stream-save">${t("streamSave")}</button></div>`:""}`}
       <div class="btnRow"><button class="btn btnGhost" data-action="ext" data-url="https://www.youtube.com/@Vatican">${esc(t("vaticanYTL"))} ↗</button></div>
-      ${ALL_CANTOS().map(c=>`<div class="eventRow"><div style="flex:1"><b>${esc(c.title)}</b><div class="small">${esc(c.origin||"")}</div>
+      <details class="ordDet"><summary>${esc(cantosLbl)}</summary>
+      ${cantos.map(c=>`<div class="eventRow"><div style="flex:1"><b>${esc(c.title)}</b><div class="small">${esc(c.origin||"")}</div>
         <div class="small" style="font-style:italic">“${esc(c.lyrics)}”</div>
         <div class="btnRow">${c.notes?`<button class="btn btnGhost" data-action="canto-play" data-id="${c.id}">${t("melody")}</button>`:""}
         <button class="btn btnGhost" data-action="canto-sing" data-id="${c.id}">${t("voiceBtn")}</button>
         <button class="btn btnGhost" data-action="stop-voice">${t("stop")}</button>
         ${delOk(ED&&c.mine)?`<button class="btn btnGhost" data-action="canto-del" data-id="${c.id}">${t("delete")}</button>`:""}</div></div></div>`).join("")}
+      </details>
       ${ED?`<h4 style="margin:10px 0 2px">${t("addCanto")}</h4>
       <label>${t("npTitle")}</label><input id="ctTitle" placeholder="${esc(t("npTitlePh"))}">
       <label>${t("cantoLyricsL")}</label><textarea id="ctLyrics" placeholder="${esc(t("muroPh"))}"></textarea>
@@ -2025,6 +1996,19 @@ function renderCommunity(){
       ${ED?`<label>${t("npTitle")}</label><input id="vdTitle" placeholder="${esc(t("vdTitlePh"))}">
       <label>${t("vdUrlPh")}</label><input id="vdUrl" placeholder="https://youtube.com/watch?v=…">
       <div class="btnRow"><button class="btn btnNavy" data-action="video-add">${t("addVideo")}</button></div>`:`<p class="small">${t("readOnlyNote")}</p>`}
+    </section>
+
+    <section class="card" id="sec-perfil"><h3>👤 ${t("myAccT")}</h3>
+      ${state.userName?`<div class="kv"><span>${t("myAccT")}</span><b>${esc(state.userName)}</b></div>
+        ${myRole()?`<div class="kv"><span>${t("accRoleIs")}</span><b>${esc(roleLabel(myRole()))}</b></div>`:""}
+        ${state._chpwMsg?`<div class="notice">${esc(state._chpwMsg)}</div>`:""}
+        ${acc&&acc.pass?`<h4 style="margin:10px 0 2px">${t("chPwT")}</h4>
+        <label>${t("pwCurL")}</label><input id="chPwCur" type="password" autocomplete="current-password">
+        <label>${t("pwNewL")}</label><input id="chPwNew" type="password" autocomplete="new-password">
+        <div class="btnRow"><button class="btn btnNavy" data-action="chpw-save">${t("pwChangeBtn")}</button></div>`:""}
+        <div class="btnRow"><button class="btn btnGhost" data-action="acc-logout">${t("accLogoutBtn")}</button></div>`
+      :`<label>${t("yourName")}</label><input id="regName" placeholder="${esc(t("namePh"))}">
+        <div class="btnRow"><button class="btn btnGold" data-action="register">${t("register")}</button></div>`}
     </section>`;
   const dq = $("#dirQ");
   dq?.addEventListener("input", e=>{ state.dirQ = e.target.value; const pos=e.target.selectionStart; renderCommunity(); const n=$("#dirQ"); n?.focus(); n?.setSelectionRange(pos,pos); });
