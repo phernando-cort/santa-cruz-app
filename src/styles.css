@@ -375,3 +375,15 @@ main{flex:1; width:100%; box-sizing:border-box}
 img,video,iframe{max-width:100%}
 .card,input,select,textarea,.stepBox,.ordDet,.fiestaModal,.gateCard{max-width:100%; box-sizing:border-box}
 @media(max-width:400px){ .tabBtn{font-size:10px} }
+
+/* ===== FULLWIDTH móvil: la app ocupa el 100% del teléfono, borde a borde ===== */
+@media (max-width:768px){
+  html,body,#app,#appCol{width:100% !important; max-width:100% !important; margin:0 !important; padding:0 !important; overflow-x:hidden !important}
+  #appCol{border-radius:0 !important; box-shadow:none !important}
+  .topbar,.tabbar{left:0 !important; right:0 !important; width:100% !important; max-width:100% !important; border-radius:0 !important}
+  .tabbar{transform:none !important}
+}
+/* ===== Escritorio: centrado elegante ===== */
+@media (min-width:769px){
+  #appCol{max-width:540px; margin:0 auto}
+}
