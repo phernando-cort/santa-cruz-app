@@ -12,6 +12,7 @@ import { ORDINARY } from "./missal.js";
 import { CONFESION_EXAMS } from "./confesion.js";
 import { ADVIENTO_GUIDE, REFLEX_FAMILIA, FAMILIA_ADVIENTO } from "./pastoral.js";
 import { PastoralPub } from "./pastoral-pub.js";
+import { Visitas } from "./visitas.js";
 
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
@@ -207,6 +208,10 @@ Content.load();
 // respaldo local; al llegar los datos repinta el Inicio sin tocar lo demás.
 PastoralPub.onChange = () => { try { if(state.tab === "home") renderHome(); } catch(e){} };
 try { PastoralPub.load(); } catch(e){}
+// Visitas diarias: se registra cada apertura (local + nube) y el panel de
+// Administración muestra el conteo con récords.
+Visitas.onChange = () => { try { if(state.tab === "more") renderMore(); } catch(e){} };
+try { Visitas.logOpen(); } catch(e){}
 window.Content = Content; // diagnóstico (consola/tests)
 setLang(state.lang);
 if (!PARISHES.some(p=>p.id===state.parishId)) state.parishId = PARISHES[0].id;
@@ -2027,6 +2032,38 @@ function inviteMsgText(u, code){
   const link = appPublicUrl() + "#i=" + encodeURIComponent(code) + "&n=" + encodeURIComponent(u.name || "");
   return t("invMsgTpl").replace("{name}", u.name).replace("{parish}", parish().name).replace("{link}", link).replace("{code}", code);
 }
+// ---------- visitas diarias (panel del administrador) ----------
+function visitasHTML(){
+  const EN = getLang() === "en";
+  try { Visitas.load(); } catch(e){}
+  const D = Visitas.panelData();
+  const today = toISO(new Date());
+  const fmtS = (iso) => { try { return new Date(iso + "T12:00:00").toLocaleDateString(localeOf(), { day: "numeric", month: "short" }); } catch(e){ return iso; } };
+  const last30 = D.days.filter(d => d >= (() => { const x = new Date(); x.setDate(x.getDate() - 29); return toISO(x); })());
+  const tot30 = last30.reduce((s, d) => s + (D.perDay[d] || 0), 0);
+  const avg = last30.length ? (tot30 / last30.length) : 0;
+  const bars = D.last14.map(d => {
+    const n = D.perDay[d] || 0, w = Math.round(100 * n / D.max14);
+    const isT = d === today;
+    return `<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span class="small" style="min-width:52px${isT?";font-weight:700":""}">${esc(fmtS(d))}${isT ? " ·" : ""}</span>`
+      + `<span style="flex:1;background:var(--sand);border:1px solid var(--line);border-radius:99px;overflow:hidden"><span style="display:block;height:12px;width:${w}%;background:var(--gold)"></span></span>`
+      + `<b style="min-width:28px;text-align:right">${n}</b></div>`;
+  }).join("");
+  return `<section class="card" id="sec-visitas"><h3>📊 ${esc(EN ? "App opens" : "Visitas de la app")}</h3>
+    <p class="sub">${esc(EN ? "Devices that opened the app each day." : "Dispositivos que abren la app cada día.")}</p>
+    ${!D.cloudOn ? `<div class="notice">${esc(EN ? "Cloud off: showing only this device." : "Sin nube: solo se cuenta este dispositivo.")}</div>` : ""}
+    <div class="grid2">
+      <div class="kv"><span>${esc(EN ? "Today" : "Hoy")}</span><b>📱 ${D.perDay[today] || 0}</b></div>
+      <div class="kv"><span>${esc(EN ? "This device today" : "Este dispositivo hoy")}</span><b>${D.local.today}</b></div>
+      <div class="kv"><span>${esc(EN ? "Last 30 days" : "Últimos 30 días")}</span><b>${tot30}</b></div>
+      <div class="kv"><span>${esc(EN ? "Daily average" : "Promedio diario")}</span><b>${avg.toFixed(1)}</b></div>
+    </div>
+    ${D.best ? `<p class="small">🏆 ${esc(EN ? "Record" : "Récord")}: <b>${D.best.n}</b> ${esc(EN ? "on" : "el")} ${esc(fmtS(D.best.d))}</p>` : ""}
+    ${D.cloudReady && !D.cloudError ? (bars || `<p class="small">—</p>`) : `<p class="small">⏳ ${esc(EN ? "Loading…" : "Cargando…")}</p>`}
+    ${D.cloudError && !D.days.length ? `<p class="small">⚠️ ${esc(EN ? "Run the visitas_app block in the Supabase SQL Editor." : "Ejecuta el bloque visitas_app en el SQL Editor de Supabase.")}</p>` : ""}
+    <div class="btnRow"><button class="btn btnGhost" data-action="visitas-refresh">🔄 ${esc(EN ? "Refresh" : "Actualizar")}</button></div>
+  </section>`;
+}
 function accountMgrHTML(){
   if(!isFullAdmin()) return `<p class="small">${t("readOnlyNote")}</p>`;
   const me = (state.userName || "").toLowerCase();
@@ -2090,6 +2127,7 @@ function renderMore(){
       <div class="btnRow"><input id="admEditor" placeholder="${esc(t("editorPh"))}" style="flex:1"><button class="btn btnNavy" data-action="editor-add">${t("addEditorBtn")}</button></div>
       <div class="btnRow"><button class="btn btnGhost" data-action="admin-logout">${t("adminLogout")}</button></div>`:""}
       ${ED? accountMgrHTML():""}
+      ${ED? visitasHTML():""}
     </section>
 
     ${contentMgrHTML(appCtx())}
@@ -2464,6 +2502,7 @@ document.addEventListener("click", e=>{
     if(!state.datedHidden.includes(id)){ state.datedHidden.push(id); store.set("events.datedHidden", state.datedHidden); }
     renderCalendar(); renderHome(); }
   else if(a==="ministry-mass"){ state.ministryMass=el.dataset.m; renderMore(); }
+  else if(a==="visitas-refresh"){ try{ Visitas.refresh(); }catch(e){} try{ toast(getLang()==="en"?"Updating…":"Actualizando…"); }catch(e){} }
   else if(a==="ministry-goto"){ const m=el.dataset.m; if(m && state.ministry[m]) state.ministryMass=m; stopSpeak(); state.tab="community"; render(); setTimeout(()=>{ $("#sec-ministerios")?.scrollIntoView({behavior:"smooth"}); },80); }
   else if(a==="admin-login"){ if(Sync.online){ const pw=(val("#admSrvPass")||""); if(!pw) return;
       (async()=>{ try{ const ok=await Sync.auth(pw); state._admMsg = ok ? "" : t("srvDenied"); }catch(e){ state._admMsg = t("srvFail"); } renderMore(); })(); return; }
