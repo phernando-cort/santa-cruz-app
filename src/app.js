@@ -736,6 +736,8 @@ function massFullHTML(p){
   return h;
 }
 // Agenda de 7 días para "Esta semana en la parroquia". No toca el Calendario.
+// Solo Santa Cruz y sus capillas (como en el boletín): fuera Sagrada Familia/Holy Family y Santuario.
+function isHomeMass(mm){ return !/sagrada familia|holy family|santuario|chimayo/i.test(norm(String((mm && mm.pl) || ""))); }
 function weekAgendaHTML(){
   const EN = getLang() === "en";
   if(!state.gcal.ready) return `<p class="small">⏳ ${esc(t("loadingCal"))}</p>`;
@@ -755,7 +757,7 @@ function weekAgendaHTML(){
     const iso = toISO(dt), isSat = dt.getDay() === 6;
     const lines = [];
     try{
-      for(const mm of (schedMasses(iso) || [])){
+      for(const mm of (schedMasses(iso) || []).filter(isHomeMass)){
         const mtm = String(mm.t || "").match(/(\d{1,2}):(\d{2})/);
         let hr = mtm ? +mtm[1] : 0;
         if(/PM/i.test(String(mm.t || "")) && hr < 12) hr += 12;
@@ -852,9 +854,9 @@ function renderHome(){
     const tIso = toISO(new Date());
     const tD = new Date(tIso+"T12:00:00");
     const tStr = tD.toLocaleDateString(localeOf(), {weekday:"long", day:"numeric", month:"long", year:"numeric"});
-    // Solo Santa Cruz y capillas (como en el boletín y el calendario de intenciones): fuera Sagrada Familia y Santuario.
+    // Solo Santa Cruz y capillas (como en el boletín y el calendario de intenciones): fuera Sagrada Familia/Holy Family y Santuario.
     const allSched = schedMasses(tIso);
-    const schedList = allSched.filter(mm=>!/sagrada familia|santuario/i.test(String(mm.pl||"")));
+    const schedList = allSched.filter(isHomeMass);
     const tDaily = dailyFor(tIso);
     const tDd = (state.dayData && state.litcalDate===tIso) ? state.dayData : null;
     const tFeast = (tDd&&tDd.feast)?tDd.feast:(tDaily?tDaily.feast:"");
