@@ -218,6 +218,11 @@ try { window.addEventListener("beforeinstallprompt", (e)=>{ try{ e.preventDefaul
 // Voces TTS: precarga la lista para que el Rosario/oraciones suenen al primer toque.
 try { speechSynthesis.getVoices(); if("onvoiceschanged" in speechSynthesis) speechSynthesis.onvoiceschanged = () => { try{ speechSynthesis.getVoices(); }catch(e){} }; } catch(e){}
 window.Content = Content; // diagnóstico (consola/tests)
+// QR por idioma (?lang=es|en): el enlace manda y se guarda como preferencia.
+try {
+  const ql = new URLSearchParams(window.location.search).get("lang");
+  if (ql && LANGS.some(l => l.id === ql)) { state.lang = ql; store.set("app.lang", ql); }
+} catch(e){}
 setLang(state.lang);
 // Parroquia fija: Santa Cruz de la Cañada (el selector vive en ☰ Más).
 state.parishId = "santa-cruz"; store.set("parish.id", "santa-cruz");
