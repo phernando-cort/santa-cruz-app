@@ -367,3 +367,11 @@ textarea{min-height:90px; resize:vertical}
 .btn,.fchip,.tabBtn,.quickBtn,.dayGrid button,.subnav button,.optRow{transition:transform .12s ease, background .15s ease}
 .btn:active,.fchip:active,.tabBtn:active,.quickBtn:active,.optRow:active{transform:scale(.97)}
 .btn:focus-visible,.fchip:focus-visible,.tabBtn:focus-visible,.quickBtn:focus-visible{outline:3px solid var(--gold); outline-offset:2px}
+
+/* ===== FIX móvil anti-"chorizo": blindaje de layout tipo App (no altera diseño) ===== */
+html,body{overflow-x:hidden}
+body{min-height:100dvh}
+main{flex:1; width:100%; box-sizing:border-box}
+img,video,iframe{max-width:100%}
+.card,input,select,textarea,.stepBox,.ordDet,.fiestaModal,.gateCard{max-width:100%; box-sizing:border-box}
+@media(max-width:400px){ .tabBtn{font-size:10px} }
