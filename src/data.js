@@ -5,7 +5,7 @@
 export const PARISHES = [
   {
     id: "santa-cruz",
-    name: "Santa Cruz de la Cañada",
+    name: "Parroquia Santa Cruz de la Cañada",
     city: "Santa Cruz, NM",
     address: "1332 Holy Cross St, Española, NM 87532",
     phone: "(505) 753-3345",

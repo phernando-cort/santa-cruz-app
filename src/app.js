@@ -214,7 +214,8 @@ Visitas.onChange = () => { try { if(state.tab === "more") renderMore(); } catch(
 try { Visitas.logOpen(); } catch(e){}
 window.Content = Content; // diagnóstico (consola/tests)
 setLang(state.lang);
-if (!PARISHES.some(p=>p.id===state.parishId)) state.parishId = PARISHES[0].id;
+// Parroquia fija: Santa Cruz de la Cañada (el selector vive en ☰ Más).
+state.parishId = "santa-cruz"; store.set("parish.id", "santa-cruz");
 if (!/^\d{4}-\d{2}-\d{2}$/.test(state.readingDate)) state.readingDate = toISO(new Date());
 // Migración: completar programas de Misas y roles nuevos en datos guardados
 for(const [k,v] of Object.entries(MINISTRY_SEED)){ state.ministry[k]=state.ministry[k]||{}; for(const r of MINISTRY_ROLES){ if(!(r in state.ministry[k])) state.ministry[k][r]=v[r]||"Por asignar"; } }
@@ -360,7 +361,12 @@ function nextDateStr(ev){
 
 function startMonth(d){ return new Date(d.getFullYear(), d.getMonth(), 1); }
 function toISO(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
-function parish(){ return PARISHES.find(p=>p.id===state.parishId); }
+function parish(){
+  const p = PARISHES.find(p=>p.id===state.parishId) || PARISHES[0];
+  // Nombre oficial con "Parroquia" (la nube puede traer el nombre corto viejo).
+  if(p && !/^\s*parroquia\s/i.test(p.name)) return Object.assign({}, p, { name: "Parroquia " + p.name });
+  return p;
+}
 function catColor(c){ return { Misa:"#8a6d1f", Adoración:"#7a4fa3", Formación:"#2f6db9", Jóvenes:"#c2553a", Servicio:"#3d7a52", Comunidad:"#5b6b7f", Sacramentos:"#964b6e" }[c] || "#888"; }
 const DAYKEY_IDX = { sun:0, mon:1, tue:2, wed:3, thu:4, fri:5, sat:6 };
 function nextDateForDayKey(day){
@@ -701,6 +707,8 @@ function renderTop(){
   const rank = rkTop ? saintRankLabel(rkTop) : wStatic.rank;
   $("#seasonEl").innerHTML = `<span class="pill">${esc(season)}</span><span>${esc(feast)} · ${esc(rank)}</span>`;
   $("#unreadDot").hidden = !store.get("msgs.unread", true);
+  const lq = $("#langQuickBtn");
+  if(lq) lq.textContent = getLang() === "es" ? "EN" : "ES";
   // tab labels
   const labels = {home:t("tab_home"),readings:t("tab_readings"),community:t("tab_community"),pray:t("tab_pray"),calendar:t("tab_calendar"),vocacion:t("tab_vocacion"),more:t("tab_more")};
   $$(".tabBtn").forEach(b=>{ const ic = b.querySelector(".ic")?.outerHTML||""; b.innerHTML = ic + labels[b.dataset.tab]; });
@@ -2106,10 +2114,29 @@ function renderMore(){
   const mm = { ...(state.ministry[state.ministryMass] || {}), ...((Sync.online && Sync.ministrySrv[state.ministryMass]) || {}) };
   $("#view-more").innerHTML = `
     <h2 class="serif" style="margin:4px 0">${t("moreTitle")}</h2>
-    <div class="subnav">${[["sec-idioma","🌐"],["sec-admin","🔐"],["sec-contenido","✏️"],["sec-clero","⛪"],["sec-alertas","🔔"],["sec-intenciones","🎉"],["sec-pastoral","🤲"],["sec-boletines","📄"],["sec-documentos","📁"],["sec-noticias","🌎"],["sec-donativos","💛"]].map(([id,l])=>`<button data-action="jump" data-to="${id}">${l}</button>`).join("")}</div>
+    <div class="subnav">${[["sec-idioma","🌐"],["sec-parroquia","⛪"],["sec-letra","🔠"],["sec-vocacion-link","🌱"],["sec-admin","🔐"],["sec-contenido","✏️"],["sec-clero","⛪"],["sec-alertas","🔔"],["sec-intenciones","🎉"],["sec-pastoral","🤲"],["sec-boletines","📄"],["sec-documentos","📁"],["sec-noticias","🌎"],["sec-donativos","💛"]].map(([id,l])=>`<button data-action="jump" data-to="${id}">${l}</button>`).join("")}</div>
 
     <section class="card" id="sec-idioma"><h3>🌐 ${t("language")}</h3><p class="sub">${t("languageSub")}</p>
       <div class="chipRow">${LANGS.map(l=>`<button class="fchip ${state.lang===l.id?"active":""}" data-action="lang-set" data-l="${l.id}">${l.native}</button>`).join("")}</div>
+    </section>
+
+    <section class="card" id="sec-parroquia"><h3>⛪ ${esc(getLang()==="en"?"Parish":"Parroquia")}</h3>
+      <p class="sub">${esc(getLang()==="en"?"Your parish in this app.":"Tu parroquia en esta app.")}</p>
+      ${PARISHES.map(pp=>`
+      <div class="optRow ${pp.id===state.parishId?"sel":""}" data-action="parish-pick" data-id="${pp.id}">
+        <div class="churchMark" style="background:${pp.accent};color:#fff">✠</div>
+        <div><b>${esc(pp.name)}</b><div class="small">${esc(pp.city)}${pp.priest?` · ${esc(pp.priest)}`:""}</div></div>
+        ${pp.id===state.parishId?'<span style="margin-left:auto">✓</span>':""}
+      </div>`).join("")}
+    </section>
+
+    <section class="card" id="sec-letra"><h3>${t("fontT")}</h3><p class="sub">${t("fontSub")}</p>
+      <div class="chipRow">${[[1,"A"],[1.15,"A+"],[1.3,"A++"]].map(([s,a])=>`<button class="fchip ${state.fontScale===s?"active":""}" data-action="font-set" data-s="${s}">${a}</button>`).join("")}</div>
+    </section>
+
+    <section class="card" id="sec-vocacion-link"><h3>🌱 ${t("tab_vocacion")}</h3>
+      <p class="sub">${esc(getLang()==="en"?"Pray and reflect on God's call.":"Reza y reflexiona sobre el llamado de Dios.")}</p>
+      <div class="btnRow"><button class="btn btnNavy" data-action="tab" data-tab="vocacion">${t("tab_vocacion")} →</button></div>
     </section>
 
     <section class="card" id="sec-admin"><h3>${t("adminT")}</h3><p class="sub">${t("adminSub")}</p>
@@ -2214,7 +2241,7 @@ function renderMore(){
 
     ${givingHTML()}
 
-    <section class="card"><h3>${t("builderTitle")}</h3><p class="sub">${t("builderSub")}</p>
+    <section class="card"><h3>🛠️ ${esc(getLang()==="en"?"Customize my home":"Personalizar mi inicio")}</h3><p class="sub">${esc(getLang()==="en"?"Choose which sections to see on your home and order them.":"Elige qué secciones ver en tu inicio y ordénalas a tu gusto.")}</p>
       <div class="btnRow"><button class="btn btnNavy" data-action="builder-open">${t("customizeHome")}</button>
       <button class="btn btnGhost" data-action="builder-reset">${t("reset")}</button></div></section>`;
   renderCommunity();
@@ -2285,6 +2312,7 @@ document.addEventListener("click", e=>{
   else if(a==="lang-open"){ renderLangSheet(); openSheet("langSheet"); }
   else if(a==="lang-set"){ state.lang = el.dataset.l; setLang(state.lang); store.set("app.lang", state.lang); renderMore(); render(); }
   else if(a==="lang-pick"){ state.lang = el.dataset.l; setLang(state.lang); store.set("app.lang", state.lang); closeSheets(); render(); }
+  else if(a==="lang-toggle"){ state.lang = getLang() === "es" ? "en" : "es"; setLang(state.lang); store.set("app.lang", state.lang); render(); }
   else if(a==="sheet-close"){ closeSheets(); }
   else if(a==="ext"){ window.open(el.dataset.url, "_blank", "noopener"); }
   else if(a==="reading-move"){ stopSpeak(); state.readingDate = clampReadingDate(el.dataset.iso); renderReadings(); }
