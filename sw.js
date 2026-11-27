@@ -1,7 +1,7 @@
 // Santa Cruz App — Service worker PWA (funciona sin internet).
 // Este archivo va en la RAÍZ del repo (al lado de index.html), NO dentro de src/.
 // En cada nueva versión publicada, subir V a sc-v6, sc-v7...
-const V = "sc-v9";
+const V = "sc-v10";
 const CACHE = "santacruz-" + V;
 const CORE = [
   "./",
