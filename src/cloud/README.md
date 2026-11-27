@@ -87,3 +87,13 @@ propia (gratis) que descarga la página en el servidor y la entrega a la app.
 - `src/sync-cloud.js` — adaptador (misma interfaz que el servidor Perchance).
 - `src/sync.js` — usa la nube si está configurada; si no, Perchance; si no, local.
 - `src/cloud/supabase-schema.sql` — este esquema (ejecutar una vez).
+
+## Cartas y fiestas de portada (Estudio)
+
+- `src/estudio.html` — editor simple (misma contraseña de admin): pestañas
+  ✍️ Nueva, 📅 Calendario y ⚙️ Ajustes (enlace a `src/admin.html`).
+- `src/pastoral-pub.js` — lee `publicaciones_pastorales` con respaldo
+  local (offline); la portada muestra la fiesta activa y las cartas vigentes.
+- Ejecuta el bloque `publicaciones_pastorales` de
+  `src/cloud/supabase-schema.sql` UNA vez en Supabase. Sin ejecutarlo, el
+  Estudio guarda solo en el dispositivo (modo local).

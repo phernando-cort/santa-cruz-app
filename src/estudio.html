@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Estudio Pastoral · Santa Cruz de la Cañada</title>
+<link rel="icon" href="./icono-parroquia.png">
+<link rel="stylesheet" href="./styles.css">
+<style>
+  body{ text-align:left; }
+</style>
+</head>
+<body>
+<div class="estWrap" id="estRoot">
+  <div class="card"><h3>⏳ Abriendo estudio…</h3><p class="sub">Un momento.</p></div>
+</div>
+<noscript><div class="estWrap"><div class="card"><h3>✍️ Estudio Pastoral</h3><p>Activa JavaScript para usar el estudio.</p></div></div></noscript>
+<script type="module">
+import { PastoralPub, pubStatus, todayStr } from "./pastoral-pub.js";
+
+var CLOUD = null;
+try { CLOUD = (await import("./cloud-config.js")).CLOUD || null; } catch(e) { CLOUD = null; }
+
+const $ = (s, r=document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const val = (id) => $(id)?.value.trim() || "";
+async function sha256hex(s){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s))); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join(""); }
+
+const TEMAS = [
+  ["navidad", "🎄 Navidad"], ["cuaresma", "✝️ Cuaresma"], ["pascua", "🌅 Pascua"],
+  ["patronal", "⛪ Patronal"], ["ordinario", "✠ Ordinario"]
+];
+const TEMA_EMOJI = { navidad:"🎄", cuaresma:"✝️", pascua:"🌅", patronal:"⛪", ordinario:"✠" };
+
+const E = {
+  tab: "nueva", authed: sessionStorage.getItem("estudio.session") === "1",
+  msg: "", tipo: "carta", tema: "navidad", editId: null, calFilter: "todas"
+};
+function cloudOk(){
+  try { return !!(CLOUD && CLOUD.SUPABASE_URL && String(CLOUD.SUPABASE_URL).indexOf("https://") === 0 && CLOUD.SUPABASE_ANON_KEY); }
+  catch(e){ return false; }
+}
+// La misma contraseña de administración de la app (solo viaja su hash).
+async function checkAdmin(pw){
+  try {
+    if(!CLOUD || !CLOUD.ADMIN_SHA256) return { ok:false, nohash:true };
+    const h = await sha256hex(pw);
+    return { ok: h === String(CLOUD.ADMIN_SHA256).toLowerCase() };
+  } catch(e){ return { ok:false }; }
+}
+function fmtD(iso){ try { return new Date(iso + "T12:00:00").toLocaleDateString("es", { day:"numeric", month:"short", year:"numeric" }); } catch(e){ return iso; } }
+function statusPill(p){
+  const s = pubStatus(p, todayStr());
+  if(s === "live") return `<span class="pubPill live">🟢 Publicada ahora</span>`;
+  if(s === "scheduled") return `<span class="pubPill sched">⏳ Programada para ${esc(fmtD(p.fecha_inicio))}</span>`;
+  if(s === "paused") return `<span class="pubPill paused">⏸️ Pausada</span>`;
+  return `<span class="pubPill ended">⚪ Finalizada</span>`;
+}
+function formObj(){
+  return {
+    id: E.editId || "",
+    tipo: E.tipo,
+    titulo: val("#fTitulo"), subtitulo: val("#fSub"),
+    mensaje: val("#fTexto"), oracion_hogar: val("#fOracion"),
+    tema_visual: E.tipo === "fiesta_portada" ? E.tema : "ordinario",
+    fecha_inicio: $("#fDesde")?.value || "", fecha_fin: $("#fHasta")?.value || "",
+    activo: $("#fActivo") ? $("#fActivo").checked : true
+  };
+}
+function previewHTML(){
+  const p = formObj();
+  const t = (p.titulo || "Título de ejemplo").trim();
+  if(E.tipo === "fiesta_portada"){
+    return `<section class="fiestaBanner theme-${esc(p.tema_visual)}" style="margin:0 0 8px">`
+      + `<div class="fiestaEmoji">${TEMA_EMOJI[p.tema_visual] || "✠"}</div><h3>${esc(t)}</h3>`
+      + (p.subtitulo ? `<p class="fiestaSub">${esc(p.subtitulo)}</p>` : "")
+      + (p.mensaje ? `<p class="fiestaMsg">${esc(p.mensaje.slice(0, 220))}${p.mensaje.length > 220 ? "…" : ""}</p>` : `<p class="fiestaMsg" style="opacity:.7">(Aquí irá tu felicitación…)</p>`)
+      + (p.oracion_hogar ? `<div class="btnRow"><span class="btn btnGold">🙏 Oración para rezar en el hogar</span></div>` : "")
+      + `</section>`
+      + (p.oracion_hogar ? `<div class="card" style="margin:8px 0 0"><p class="small">🙏 Vista de la oración:</p><p class="homePrayer" style="font-size:17px;color:#2e1c0e;background:#f6efdd">${esc(p.oracion_hogar.slice(0, 300))}${p.oracion_hogar.length > 300 ? "…" : ""}</p></div>` : "");
+  }
+  return `<section class="card cartaProg" style="margin:0"><h3>💌 ${esc(t)}</h3>`
+    + (p.subtitulo ? `<p class="sub">${esc(p.subtitulo)}</p>` : "")
+    + `<p style="font-size:14.5px;line-height:1.65;white-space:pre-line">${esc(p.mensaje || "(Aquí irá tu carta…)")}</p></section>`;
+}
+function renderGate(root){
+  root.innerHTML = `<div class="card" style="max-width:480px;margin:24px auto"><h3 class="serif">✍️ Estudio Pastoral</h3>
+    <p class="sub">Cartas y fiestas de portada. Entra con la <b>misma contraseña de administrador</b> de la app.</p>
+    ${E.msg ? `<div class="notice">${esc(E.msg)}</div>` : ""}
+    <div class="estField"><label>Contraseña de administrador</label>
+      <input id="estPw" type="password" autocomplete="off" placeholder="••••••••"></div>
+    <div class="btnRow"><button class="btn btnNavy" data-action="est-login" style="flex:1">Entrar</button></div>
+    <div class="btnRow"><a class="btn btnGhost" href="./admin.html">⚙️ Ajustes técnicos (admin)</a>
+      <a class="btn btnGhost" href="../">← Ver la app</a></div>
+    ${cloudOk() ? "" : `<p class="small">🟡 Sin nube configurada: lo que guardes se verá <b>solo en este dispositivo</b> (respaldo local).</p>`}
+  </div>`;
+}
+function renderApp(root){
+  const tabs = [["nueva","✍️ Nueva Carta o Fiesta"],["cal","📅 Calendario Programado"],["aj","⚙️ Ajustes Técnicos"]];
+  root.innerHTML = `<h2 class="serif" style="margin:4px 0">✍️ Estudio Pastoral</h2>
+    <p class="sub">Escribe, programa y publica. Todo sencillo, sin tecnicismos. ${cloudOk() ? "🟢 La app lo mostrará al instante." : "🟡 Modo local: se muestra solo en este dispositivo."}</p>
+    ${E.msg ? `<div class="notice">${esc(E.msg)}</div>` : ""}
+    <div class="estTabs">${tabs.map(([id,l]) => `<button class="estTab ${E.tab===id?"active":""}" data-action="est-tab" data-t="${id}">${l}</button>`).join("")}
+      <span style="flex:1"></span><button class="btn btnGhost" data-action="est-logout">Salir</button></div>
+    <div id="estBody"></div>`;
+  const body = $("#estBody");
+  if(E.tab === "nueva") renderNueva(body);
+  else if(E.tab === "cal") renderCal(body);
+  else renderAjustes(body);
+}
+function renderNueva(body){
+  const p = formObj();
+  body.innerHTML = `<div class="estGrid"><div class="card">
+    <h3>${E.editId ? "✏️ Editando publicación" : "✍️ Nueva Carta o Fiesta"}</h3>
+    <div class="estField"><label>1 · ¿Qué quieres publicar?</label>
+      <div class="estChips">
+        <button class="estChip ${E.tipo==="carta"?"active":""}" data-action="est-tipo" data-v="carta">💌 Carta pastoral</button>
+        <button class="estChip ${E.tipo==="fiesta_portada"?"active":""}" data-action="est-tipo" data-v="fiesta_portada">🎉 Felicitación de Fiesta + Oración del hogar</button>
+      </div></div>
+    <div class="estField"><label>2 · Título</label><input id="fTitulo" maxlength="160" placeholder="Ej. ¡Feliz Navidad, familia!" value="${esc($("#fTitulo")?.value ?? "")}"></div>
+    <div class="estField"><label>3 · Subtítulo corto (opcional)</label><input id="fSub" maxlength="220" placeholder="Ej. De parte del P. Hernando" value=""></div>
+    ${E.tipo === "fiesta_portada" ? `<div class="estField"><label>4 · Tema visual de la fiesta</label>
+      <div class="estChips">${TEMAS.map(([id,l]) => `<button class="estChip ${E.tema===id?"active":""}" data-action="est-tema" data-v="${id}">${l}</button>`).join("")}</div></div>` : ""}
+    <div class="estField"><label>5 · ¿Desde cuándo se muestra? → ¿Hasta cuándo?</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><input id="fDesde" type="date" value="${esc(p.fecha_inicio)}"><div class="small">Fecha desde</div></div>
+        <div><input id="fHasta" type="date" value="${esc(p.fecha_fin)}"><div class="small">Fecha hasta</div></div>
+      </div></div>
+    <div class="estField"><label>6 · Texto ${E.tipo==="carta" ? "de la carta" : "de la felicitación"}</label>
+      <textarea id="fTexto" placeholder="Escribe aquí con calma…"></textarea></div>
+    ${E.tipo === "fiesta_portada" ? `<div class="estField"><label>7 · 🙏 Oración para rezar en el hogar (recomendada: sin ella no aparece el botón)</label>
+      <textarea id="fOracion" placeholder="Ej. Niño Jesús, bendice nuestra mesa y nuestro hogar…"></textarea></div>` : ""}
+    <div class="estField"><label style="font-weight:400"><input id="fActivo" type="checkbox" style="width:auto" checked> Publicar (si lo apagas, queda pausada)</label></div>
+    <div class="btnRow"><button class="btn btnGold bigBtn" data-action="est-save" style="flex:1">✅ ${E.editId ? "Guardar cambios" : "Publicar / Programar"}</button></div>
+    ${E.editId ? `<div class="btnRow"><button class="btn btnGhost" data-action="est-cancel">Cancelar edición</button></div>` : ""}
+    <p class="small">💡 Para Navidad: pon Desde = 20 de diciembre y Hasta = 6 de enero. La portada la mostrará sola en esas fechas.</p>
+  </div>
+  <div><div class="phoneMock"><div class="phoneBar">📱 Así se verá en la app</div><div class="phoneBody" id="estPreview"></div></div></div></div>`;
+  // Conservar lo escrito al repintar por cambio de tipo/tema
+  if(E._draft){ try {
+    if($("#fTitulo") && E._draft.titulo !== undefined) $("#fTitulo").value = E._draft.titulo;
+    if($("#fSub") && E._draft.subtitulo !== undefined) $("#fSub").value = E._draft.subtitulo;
+    if($("#fTexto")) $("#fTexto").value = E._draft.mensaje || "";
+    if($("#fOracion")) $("#fOracion").value = E._draft.oracion || "";
+    if($("#fDesde") && E._draft.desde) $("#fDesde").value = E._draft.desde;
+    if($("#fHasta") && E._draft.hasta) $("#fHasta").value = E._draft.hasta;
+  } catch(e){} }
+  const upd = () => { const el = $("#estPreview"); if(el) el.innerHTML = previewHTML(); };
+  body.addEventListener("input", upd, { once:true });
+  ["fTitulo","fSub","fTexto","fOracion","fDesde","fHasta"].forEach(id => { $("#"+id)?.addEventListener("input", upd); });
+  upd();
+}
+function keepDraft(){
+  E._draft = { titulo: val("#fTitulo"), subtitulo: val("#fSub"), mensaje: $("#fTexto")?.value || "", oracion: $("#fOracion")?.value || "", desde: $("#fDesde")?.value || "", hasta: $("#fHasta")?.value || "" };
+}
+function renderCal(body){
+  const t = todayStr();
+  const all = PastoralPub.all();
+  const rows = all.map(p => {
+    const s = pubStatus(p, t);
+    const ico = p.tipo === "fiesta_portada" ? "🎉" : "💌";
+    return `<div class="pubRow"><div style="font-size:24px">${ico}</div><div class="grow">
+      <b>${esc(p.titulo)}</b> ${statusPill(p)}
+      <div class="small">${p.tipo === "fiesta_portada" ? "Fiesta" : "Carta"} · ${esc(fmtD(p.fecha_inicio))} → ${esc(fmtD(p.fecha_fin))}${p.tema_visual && p.tipo==="fiesta_portada" ? " · " + esc(p.tema_visual) : ""}</div>
+      <div class="btnRow" style="margin-top:6px">
+        <button class="btn btnGhost" data-action="est-edit" data-id="${esc(p.id)}">✏️ Editar</button>
+        <button class="btn btnGhost" data-action="est-dup" data-id="${esc(p.id)}">⧉ Duplicar</button>
+        <button class="btn btnGhost" data-action="est-toggle" data-id="${esc(p.id)}">${p.activo ? "⏸️ Pausar" : "▶️ Publicar"}</button>
+        <button class="btn btnGhost" data-action="est-del" data-id="${esc(p.id)}">🗑️ Borrar</button>
+      </div></div></div>`;
+  }).join("");
+  body.innerHTML = `<div class="card"><h3>📅 Calendario Programado</h3>
+    <p class="sub">${all.length ? all.length + " publicaciones en total." : "Aún no hay cartas ni fiestas. Crea la primera en «✍️ Nueva»."} 🟢 = se muestra hoy · ⏳ = programada · ⚪ = finalizada.</p>
+    ${rows || `<p class="small">Vacío por ahora.</p>`}
+    <div class="btnRow"><button class="btn btnNavy" data-action="est-tab" data-t="nueva">✍️ Nueva Carta o Fiesta</button></div>
+  </div>`;
+}
+function renderAjustes(body){
+  body.innerHTML = `<div class="card"><h3>⚙️ Ajustes Técnicos</h3>
+    <p class="sub">Solo cuando necesites administrar cuentas o la nube. El día a día se hace en las otras dos pestañas.</p>
+    <div class="btnRow"><a class="btn btnNavy" href="./admin.html">🔐 Abrir administración (cuentas y nube)</a></div>
+    <p class="small">· La administración usa tu misma contraseña.<br>· Si la nube falla, revisa <b>src/cloud-config.js</b> y ejecuta <b>src/cloud/supabase-schema.sql</b> una vez en Supabase (incluye la tabla <b>publicaciones_pastorales</b>).<br>· Estado: ${cloudOk() ? "🟢 nube configurada" : "🟡 modo local (este dispositivo)"}.</p>
+    <div class="btnRow"><a class="btn btnGhost" href="../">← Volver a la app</a></div>
+  </div>`;
+}
+function render(){
+  const root = $("#estRoot");
+  if(!E.authed){ renderGate(root); return; }
+  renderApp(root);
+}
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-action]");
+  if(!el) return;
+  const a = el.dataset.action;
+  if(a === "est-login"){
+    const pw = val("#estPw"); if(!pw) return;
+    E.msg = "";
+    const r = await checkAdmin(pw);
+    if(r.ok){ E.authed = true; try { sessionStorage.setItem("estudio.session", "1"); } catch(e2){} E.msg = ""; }
+    else E.msg = r.nohash ? "No hay hash de admin (modo local). Pide al técnico que configure cloud-config." : "Contraseña incorrecta.";
+    render(); return;
+  }
+  if(a === "est-logout"){ E.authed = false; try { sessionStorage.removeItem("estudio.session"); } catch(e2){} E.tab = "nueva"; E.msg = ""; render(); return; }
+  if(!E.authed) return;
+  if(a === "est-tab"){ E.tab = el.dataset.t; E.msg = ""; render(); return; }
+  if(a === "est-tipo"){ keepDraft(); E.tipo = el.dataset.v; E.msg = ""; render(); return; }
+  if(a === "est-tema"){ keepDraft(); E.tema = el.dataset.v; render(); return; }
+  if(a === "est-cancel"){ E.editId = null; E._draft = null; E.msg = ""; render(); return; }
+  if(a === "est-save"){
+    const p = formObj();
+    if(!p.titulo.trim()){ E.msg = "Escribe un título."; render(); return; }
+    if(!p.mensaje.trim()){ E.msg = "Escribe el texto."; render(); return; }
+    if(!p.fecha_inicio || !p.fecha_fin){ E.msg = "Elige Fecha desde y Fecha hasta."; render(); return; }
+    if(p.fecha_fin < p.fecha_inicio){ E.msg = "La fecha final es anterior a la inicial."; render(); return; }
+    el.disabled = true;
+    try {
+      const r = await PastoralPub.save(p);
+      E.msg = "✅ Guardado. " + (pubStatus(Object.assign({}, p, { id: r.id }), todayStr()) === "live" ? "Ya se muestra en la portada." : "Quedó programado para sus fechas.");
+      E.editId = null; E._draft = null; E.tab = "cal";
+    } catch(err){ E.msg = "⚠️ " + String((err && err.message) || err); }
+    render(); return;
+  }
+  if(a === "est-edit"){
+    const p = PastoralPub.get(el.dataset.id); if(!p) return;
+    E.editId = p.id; E.tipo = p.tipo; E.tema = p.tema_visual || "navidad"; E.tab = "nueva"; E.msg = "";
+    E._draft = { titulo: p.titulo, subtitulo: p.subtitulo, mensaje: p.mensaje, oracion: p.oracion_hogar, desde: p.fecha_inicio, hasta: p.fecha_fin };
+    render();
+    try { const c = $("#fActivo"); if(c) c.checked = p.activo !== false; } catch(e2){}
+    window.scrollTo({ top:0 }); return;
+  }
+  if(a === "est-dup"){
+    const p = PastoralPub.get(el.dataset.id); if(!p) return;
+    E.editId = null; E.tipo = p.tipo; E.tema = p.tema_visual || "navidad"; E.tab = "nueva";
+    E.msg = "Duplicando: ajusta las fechas y publica.";
+    E._draft = { titulo: (p.titulo || "") + " (copia)", subtitulo: p.subtitulo, mensaje: p.mensaje, oracion: p.oracion_hogar, desde: p.fecha_inicio, hasta: p.fecha_fin };
+    render(); window.scrollTo({ top:0 }); return;
+  }
+  if(a === "est-toggle"){
+    const p = PastoralPub.get(el.dataset.id); if(!p) return;
+    try { await PastoralPub.save(Object.assign({}, p, { activo: !p.activo })); E.msg = p.activo ? "⏸️ Pausada (ya no se muestra)." : "▶️ Publicada de nuevo."; }
+    catch(err){ E.msg = "⚠️ " + String((err && err.message) || err); }
+    render(); return;
+  }
+  if(a === "est-del"){
+    const p = PastoralPub.get(el.dataset.id); if(!p) return;
+    if(!confirm("¿Borrar «" + (p.titulo || "?") + "»?")) return;
+    try { await PastoralPub.remove(p.id); E.msg = "🗑️ Borrada."; } catch(err){ E.msg = "⚠️ " + String((err && err.message) || err); }
+    render(); return;
+  }
+});
+PastoralPub.onChange = () => { try { if(E.authed && E.tab === "cal") render(); } catch(e){} };
+render();
+try { await PastoralPub.load(); } catch(e){}
+if(E.authed) render();
+</script>
+</body>
+</html>

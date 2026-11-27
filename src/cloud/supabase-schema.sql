@@ -82,3 +82,55 @@ begin
     null;
   end;
 end $$;
+
+-- ============================================================
+-- Cartas pastorales programadas + fiestas de portada (Estudio).
+-- Ejecutar UNA vez (pega solo desde aquí si ya ejecutaste lo de arriba).
+-- Tabla: `publicaciones_pastorales` — la app muestra en portada las que
+-- estén activas y con fecha de hoy entre fecha_inicio y fecha_fin.
+-- RLS pública de lectura (igual que parish_records/site_content, modelo
+-- demo parroquial): cualquiera lee; la escritura queda protegida en el
+-- cliente por el hash de administrador (ADMIN_SHA256 en
+-- src/cloud-config.js): solo `src/estudio.html` y `src/admin.html` con
+-- sesión de admin publican. Respaldo offline: localStorage.
+-- ============================================================
+create table if not exists public.publicaciones_pastorales (
+  id            uuid        not null primary key default gen_random_uuid(),
+  tipo          text        not null check (tipo in ('carta', 'fiesta_portada')),
+  titulo        text        not null,
+  subtitulo     text        not null default '',
+  mensaje       text        not null default '',
+  oracion_hogar text        not null default '',
+  tema_visual   text        not null default 'ordinario'
+    check (tema_visual in ('navidad', 'cuaresma', 'pascua', 'patronal', 'ordinario')),
+  fecha_inicio  date        not null,
+  fecha_fin     date        not null check (fecha_fin >= fecha_inicio),
+  activo        boolean     not null default true,
+  creado_en     timestamptz not null default now()
+);
+
+create index if not exists idx_pubpast_tipo_fechas
+  on public.publicaciones_pastorales (tipo, activo, fecha_inicio, fecha_fin);
+
+alter table public.publicaciones_pastorales enable row level security;
+
+drop policy if exists "public read"   on public.publicaciones_pastorales;
+drop policy if exists "public insert" on public.publicaciones_pastorales;
+drop policy if exists "public update" on public.publicaciones_pastorales;
+drop policy if exists "public delete" on public.publicaciones_pastorales;
+
+create policy "public read"   on public.publicaciones_pastorales for select using (true);
+create policy "public insert" on public.publicaciones_pastorales for insert with check (true);
+create policy "public update" on public.publicaciones_pastorales for update using (true) with check (true);
+create policy "public delete" on public.publicaciones_pastorales for delete using (true);
+
+alter table public.publicaciones_pastorales replica identity full;
+
+do $$
+begin
+  begin
+    execute 'alter publication supabase_realtime add table public.publicaciones_pastorales';
+  exception when duplicate_object then
+    null;
+  end;
+end $$;

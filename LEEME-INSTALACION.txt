@@ -1,0 +1,11 @@
+ESTUDIO PASTORAL - SANTA CRUZ (instalacion GitHub en 5 min)
+==============================================================
+1. Descomprime este zip.
+2. En tu repo GitHub santa-cruz-app: Add file -> Upload files.
+   - Todo lo de src/... va en su misma carpeta (reemplaza app.js,
+     styles.css, cloud/supabase-schema.sql; el resto es nuevo).
+   - sw.js va en la RAIZ (al lado de index.html, reemplaza).
+3. Commit changes, espera 1-2 min.
+4. NO toques nada de i18n, usccb, lectionary, vendor, daily-*.
+5. Abre .../src/estudio.html, entra con tu contrasena de admin y publica.
+Detalle por pasos en el chat con tu asistente.

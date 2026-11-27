@@ -11,6 +11,7 @@ import { fetchUsccbDay, usccbWhich, usccbUrl } from "./usccb.js";
 import { ORDINARY } from "./missal.js";
 import { CONFESION_EXAMS } from "./confesion.js";
 import { ADVIENTO_GUIDE, REFLEX_FAMILIA, FAMILIA_ADVIENTO } from "./pastoral.js";
+import { PastoralPub } from "./pastoral-pub.js";
 
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
@@ -147,6 +148,7 @@ const state = {
   givingAmt: 25,
   giving: store.get("giving", null) || { goals: {}, gifts: [], updates: {}, monthly: null, name: "" },
   goalOpen: null,
+  _fiestaOpen: null,
   bulletinOpen: null,
   litcalEvent: null, litcalDate: "", dayData: null,
   gcal: {ready:false, events:[], live:false},
@@ -201,6 +203,10 @@ Sync.onUpdate = () => { try { render(); renderMore(); renderCommunity(); renderH
 Content.can = () => { try { return canEdit(); } catch(e){ return false; } };
 Content.onChange = () => { try { render(); renderMore(); renderCommunity(); renderHome(); renderCalendar(); renderPray(); } catch(e) {} };
 Content.load();
+// Estudio pastoral (cartas programadas + fiestas de portada): lee Supabase con
+// respaldo local; al llegar los datos repinta el Inicio sin tocar lo demás.
+PastoralPub.onChange = () => { try { if(state.tab === "home") renderHome(); } catch(e){} };
+try { PastoralPub.load(); } catch(e){}
 window.Content = Content; // diagnóstico (consola/tests)
 setLang(state.lang);
 if (!PARISHES.some(p=>p.id===state.parishId)) state.parishId = PARISHES[0].id;
@@ -717,6 +723,49 @@ function ministryForTime(t){
   const srv = (Sync.online && Sync.ministrySrv && Sync.ministrySrv[cand]) || {};
   return { mass:cand, roles:{ ...(state.ministry[cand]||{}), ...srv } };
 }
+// ---------- Estudio pastoral: fiesta de portada + cartas programadas ----------
+// Lee de PastoralPub (Supabase con respaldo local). No sustituye la 💌 Carta
+// del Párroco fija: la fiesta va PRIMERO en el Inicio y las cartas programadas
+// se listan ordenadas justo antes de ella; lo pasado/futuro se oculta solo.
+function fiestaThemeOf(f){ const th = String((f && f.tema_visual) || "ordinario"); return ["navidad","cuaresma","pascua","patronal","ordinario"].includes(th) ? th : "ordinario"; }
+// Pop-up de entrada: la fiesta vigente saluda al abrir la app (una vez por
+// sesión). No ocupa espacio en el Inicio: al cerrar, la app queda limpia.
+function fiestaEntryHTML(f){
+  const EN = getLang() === "en";
+  const emo = { navidad:"🎄", cuaresma:"✝️", pascua:"🌅", patronal:"⛪", ordinario:"✠" }[fiestaThemeOf(f)];
+  return `<div class="fiestaOverlay" data-action="fiesta-dismiss" data-id="${esc(f.id)}">`
+    + `<div class="fiestaModal fiestaEntry theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(f.titulo)}">`
+    + `<div class="fiestaEmoji big" aria-hidden="true">${emo}</div>`
+    + `<h3>${esc(f.titulo)}</h3>`
+    + (f.subtitulo ? `<p class="fiestaSub">${esc(f.subtitulo)}</p>` : "")
+    + (f.mensaje ? `<p class="fiestaMsg">${esc(f.mensaje)}</p>` : "")
+    + `<div class="btnRow col">`
+    + (f.oracion_hogar ? `<button class="btn btnGold bigBtn" data-action="fiesta-oracion" data-id="${esc(f.id)}">🙏 ${esc(EN ? "Prayer to pray at home" : "Oración para rezar en el hogar")}</button>` : "")
+    + `<button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">🔊 ${esc(EN ? "Listen" : "Escuchar")}</button>`
+    + `<button class="btn btnGhost light" data-action="fiesta-dismiss" data-id="${esc(f.id)}">✕ ${esc(EN ? "Close · Continue to the app" : "Cerrar · Continuar a la app")}</button>`
+    + `</div></div></div>`;
+}
+function cartaPastoralHTML(c){
+  const EN = getLang() === "en";
+  const fmt = (iso) => { try { return new Date(iso + "T12:00:00").toLocaleDateString(localeOf(), { day:"numeric", month:"short" }); } catch(e){ return iso; } };
+  return `<section class="card cartaProg"><h3>💌 ${esc(c.titulo)}</h3>`
+    + (c.subtitulo ? `<p class="sub">${esc(c.subtitulo)}</p>` : "")
+    + `<p class="small">📅 ${esc(fmt(c.fecha_inicio))} → ${esc(fmt(c.fecha_fin))}</p>`
+    + `<p style="font-size:14.5px;line-height:1.65;white-space:pre-line">${esc(c.mensaje)}</p>`
+    + (c.oracion_hogar ? `<details class="ordDet"><summary>🙏 ${esc(EN ? "Home prayer" : "Oración para el hogar")}</summary><div class="ordSec"><p class="prayerText">${esc(c.oracion_hogar)}</p><div class="btnRow"><button class="btn btnGhost" data-action="fiesta-escuchar" data-id="${esc(c.id)}">🔊 ${esc(EN ? "Listen" : "Escuchar")}</button></div></div></details>` : "")
+    + `</section>`;
+}
+function fiestaModalHTML(f){
+  const EN = getLang() === "en";
+  return `<div class="fiestaOverlay" data-action="fiesta-cerrar">`
+    + `<div class="fiestaModal theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(f.titulo)}">`
+    + `<h3>🙏 ${esc(EN ? "Prayer to pray at home" : "Oración para rezar en el hogar")}</h3>`
+    + `<p class="small">${esc(f.titulo)}</p>`
+    + `<p class="homePrayer">${esc(f.oracion_hogar)}</p>`
+    + `<div class="btnRow"><button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">🔊 ${esc(EN ? "Listen" : "Escuchar")}</button>`
+    + `<button class="btn btnGold" data-action="fiesta-cerrar">${esc(EN ? "Close" : "Cerrar")}</button></div>`
+    + `</div></div>`;
+}
 function renderHome(){
   const p = parish();
   const w = weekDay(new Date().getDay());
@@ -730,6 +779,22 @@ function renderHome(){
   const hi = state.userName ? `${esc(state.userName.split(" ")[0])}` : t("hi");
   const mt = (arr) => arr.map(x=>`<span class="chip">✳ ${esc(parStr(x))}</span>`).join("");
   const cards = [];
+  // ===== ESTUDIO PASTORAL: pop-up de fiesta al entrar + cartas programadas =====
+  // La fiesta NO ocupa espacio en el Inicio: saluda una vez por sesión y al
+  // cerrar la app queda limpia. Sin fiesta vigente no aparece nada.
+  let fiestaEntry = "";
+  try {
+    const fz = PastoralPub.activeFiesta();
+    if(fz){
+      let seen = false;
+      try{ seen = sessionStorage.getItem("pastoral.fiesta.seen." + fz.id) === "1"; }catch(e3){}
+      if(!seen) fiestaEntry = fiestaEntryHTML(fz);
+    }
+  } catch(e2){}
+  const cartasProg = [];
+  try { for(const cc of PastoralPub.activeCartas()) cartasProg.push({ id:"pastoral-" + cc.id, html: cartaPastoralHTML(cc) }); } catch(e2){}
+  let fiestaModal = "";
+  try { if(state._fiestaOpen){ const fo = PastoralPub.get(state._fiestaOpen); if(fo && fo.oracion_hogar) fiestaModal = fiestaModalHTML(fo); } } catch(e2){}
   // ===== HOY EN LA PARROQUIA: 1 Misa (lecturas+ordinario) · 2 intenciones por Misa · 3 especiales · 4 santo · 5 próxima semana =====
   let todayHtml = "";
   try{
@@ -956,7 +1021,7 @@ function renderHome(){
   const inspireCard = cards.find(c=>c.id==="inspire");
   const rest = cards.filter(c=>c.id!=="hero"&&c.id!=="today"&&c.id!=="padre"&&c.id!=="inspire");
   rest.sort((a,b2)=>(rank[a.id]??99)-(rank[b2.id]??99));
-  $("#view-home").innerHTML = (heroCard?heroCard.html:"") + (todayCard?todayCard.html:"") + confessCard + prayCard + visitCard + rest.map(c=>c.html).join("") + (padreCard?padreCard.html:"") + (inspireCard?inspireCard.html:"");
+  $("#view-home").innerHTML = (heroCard?heroCard.html:"") + (todayCard?todayCard.html:"") + confessCard + prayCard + visitCard + rest.map(c=>c.html).join("") + cartasProg.map(c=>c.html).join("") + (padreCard?padreCard.html:"") + (inspireCard?inspireCard.html:"") + fiestaEntry + fiestaModal;
 }
 
 // ---------- LECTURAS ----------
@@ -2725,6 +2790,10 @@ document.addEventListener("click", e=>{
     if(Sync.online){ if(!Sync.isAdmin || !id) { renderMore(); return; } srvOp(Sync.del(10, id), renderMore); return; }
     renderMore();
   }
+  else if(a==="fiesta-dismiss"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; const id = el.dataset.id; try{ if(id) sessionStorage.setItem("pastoral.fiesta.seen." + id, "1"); }catch(e2){} if(state._fiestaOpen === id) state._fiestaOpen = null; renderHome(); }
+  else if(a==="fiesta-oracion"){ state._fiestaOpen = el.dataset.id; renderHome(); }
+  else if(a==="fiesta-cerrar"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; state._fiestaOpen = null; renderHome(); }
+  else if(a==="fiesta-escuchar"){ const fp = PastoralPub.get(el.dataset.id); if(fp && (fp.oracion_hogar || fp.mensaje)) speak(((fp.titulo ? fp.titulo + ". " : "") + (fp.oracion_hogar || fp.mensaje))); }
   else if(a==="bell"){ stopSpeak(); state.tab="community"; render(); setTimeout(()=>$("#sec-mensajes")?.scrollIntoView({behavior:"smooth"}),80); store.set("msgs.unread", false); renderTop(); }
 });
 
