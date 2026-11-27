@@ -56,6 +56,24 @@ export const PARISHES = [
     confession: "Ver boletín",
     adoration: "Ver boletín",
     accent: "#3d7a52"
+  },
+  {
+    id: "san-pedro",
+    name: "Capilla de San Pedro",
+    city: "Santa Cruz, NM",
+    address: "Misión de Santa Cruz de la Cañada",
+    phone: "(505) 753-3345",
+    web: "https://www.hcccsantacruz.org",
+    priest: "Rev Father Hernando Cortes, SF",
+    greeting: "Capilla misión de la parroquia.",
+    massTimes: {
+      Sunday: ["Ver boletín"],
+      Saturday: ["Ver boletín"],
+      Daily: ["Vie · 6:00 PM (ver boletín)"]
+    },
+    confession: "Ver boletín",
+    adoration: "Ver boletín",
+    accent: "#5b4a8a"
   }
 ];
 

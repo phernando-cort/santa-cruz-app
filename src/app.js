@@ -135,6 +135,7 @@ const state = {
   _pastoralForm: null, _pastoralSent: "",
   openMsg: null,
   newsFilter: "Todas", newsExtra: store.get("news.extra", []),
+  newsOpen: "Parroquia",
   videosExtra: store.get("videos.extra", []),
   calView: "mes", calCursor: startMonth(new Date()), calSel: toISO(new Date()), calFilter: "Todas",
   ministry: store.get("ministry", null) || JSON.parse(JSON.stringify(MINISTRY_SEED)),
@@ -706,6 +707,18 @@ function eventDates(ev, cursor){
 function nextOccurrence(ev, from=new Date()){
   if(ev.date){ const d=new Date(ev.date+"T12:00:00"); const a=new Date(from); a.setHours(0,0,0,0);
     if(!isNaN(d)&&d>=a&&(d-a)/86400000<=14) return d; return null; }
+  const a = new Date(from); a.setHours(0,0,0,0);
+  // Mensual (p. ej. "primer viernes"): solo el primer día-de-semana del mes
+  // (o del siguiente si ya pasó), nunca "todos los viernes". Así eventos como
+  // la Adoración del primer viernes o Pizza & Prayer no marcan ¡HOY! fuera de fecha.
+  if(ev.recurring==="Mensual" && ev.day && DAYKEY_IDX[ev.day]!=null){
+    for(let off=0; off<2; off++){
+      const first = new Date(a.getFullYear(), a.getMonth()+off, 1);
+      while(first.getDay()!==DAYKEY_IDX[ev.day]) first.setDate(first.getDate()+1);
+      if(first>=a && (first-a)/86400000<=14) return first;
+    }
+    return null;
+  }
   for(let i=0;i<14;i++){ const d=new Date(from); d.setDate(d.getDate()+i);
     if(d.getDay()===DAYKEY_IDX[ev.day]) return d;
   }
@@ -1216,6 +1229,12 @@ function renderHome(){
       <p style="font-size:14px">${esc(nw.body.slice(0,150))}…</p>
       <div class="btnRow"><button class="btn btnGhost" data-action="more-focus" data-focus="sec-noticias">${t("viewPublish")}</button></div>
     </section>`});
+  cards.push({id:"voc", html:`
+    <section class="card" id="sec-home-voc" style="border-color:var(--gold)"><h3>🌱 ${esc(t("vocFeatT"))}</h3>
+      <p class="sub">${esc(t("vocFeatB"))}</p>
+      <div class="btnRow"><button class="btn btnNavy" data-action="tab" data-tab="vocacion">${t("tab_vocacion")} →</button>
+      <button class="btn btnGold" data-action="ext" data-url="https://manyanet-us.org">🌐 Manyanet USA ↗</button></div>
+    </section>`});
   if(state.modules.bulletin!==false){ const bl = state.bulletinLive||{...BULLETIN_FALLBACK, ts:0};
     cards.push({id:"bulletin", html:`
     <section class="card" id="sec-home-bulletin"><img class="artBanner" src="${ART.luminarias}" alt="Luminarias" loading="lazy"><h3>📄 ${t("bulLiveT")}</h3><p class="sub">${esc(bulletinLabel(bl))} · ${t("bulLiveSub")}</p>
@@ -1609,10 +1628,13 @@ function vocacionesHTML(){
   const vocPrayer = (state.usccbList||[]).find(x=>/short prayer for vocations/i.test(x.name||""));
   const cong = PRAYERS.find(x=>x.id==="oracion-vocaciones");
   return `
-  <section class="card"><img class="artBanner" src="${MANYANET_IMG.crest}" alt="Hijos de la Sagrada Familia" loading="lazy" style="object-fit:contain;background:#fff">
-    <h3>🌱 ${esc(t("vocPrayTitle"))}</h3>
-    <p>${esc(t("vocNazareth"))}</p>
-    <div class="btnRow"><button class="btn btnGold" data-action="ext" data-url="https://www.manyanet-us.org/">manyanet-us.org ↗</button></div></section>
+  <section class="card" style="border-color:var(--gold)"><img class="artBanner" src="${MANYANET_IMG.crest}" alt="Hijos de la Sagrada Familia" loading="lazy" style="object-fit:contain;background:#fff">
+    <h3>🌱 ${esc(t("vocFeatT"))}</h3>
+    <p class="sub">${esc(t("vocFeatB"))}</p>
+    <div class="eventRow"><div style="flex:1"><b>${esc(t("vocYoungT"))}</b><div class="small">${esc(t("vocYoungB"))}</div></div></div>
+    <div class="eventRow"><div style="flex:1"><b>${esc(t("vocAllT"))}</b><div class="small">${esc(t("vocAllB"))}</div></div></div>
+    <div class="eventRow"><div style="flex:1"><b>${esc(t("vocGiveT"))}</b><div class="small">${esc(t("vocGiveB"))}</div></div></div>
+    <div class="btnRow"><button class="btn btnGold bigBtn" data-action="ext" data-url="https://manyanet-us.org">${esc(t("vocVisitBtn"))} ↗</button></div></section>
   <section class="card"><img class="artBanner" src="${MANYANET_IMG.holyFam}" alt="Sagrada Familia" loading="lazy">
     <h3>🙏 ${esc(t("vocPrayerLbl"))}</h3>
     ${vocPrayer?`<p class="prayerText">${esc(vocPrayer.text)}</p>
@@ -2101,20 +2123,25 @@ function pastoralHTML(){
   const advFam = guideLoc("fam");
   return `<section class="card" id="sec-pastoral"><h3>${t("pastT")}</h3><p class="sub">${t("pastSub")}</p>
     ${state._pastoralSent?`<div class="notice">${esc(state._pastoralSent)}</div>`:""}
-    <h4 style="margin:10px 0 2px">${t("adorT")}</h4><p class="small">${t("adorSub")}</p>
+    <h4 style="margin:10px 0 2px">🕯️ ${esc(t("adorSignupT"))}</h4>
+    <div class="notice" style="border-color:var(--gold)">⛪ ${esc(t("adorBuildMsg"))}</div>
     ${F==="adoracion"
       ? `<label>${t("yourName")}</label><input id="paName" value="${esc(state.userName||"")}" placeholder="${esc(t("namePh"))}">
         <label>${t("phoneL")}</label><input id="paPhone" inputmode="tel" placeholder="(505) …">
-        <label>${t("turnoL")}</label><select id="paTurno">${TURNOS.map(o=>`<option value="${esc(turnoLabel(o))}">${esc(turnoLabel(o))}</option>`).join("")}</select>
+        <label>${t("adorDayL")}</label><input id="paDay" placeholder="${esc(t("adorDayPh"))}">
+        <label>${t("adorHoursL")}</label><select id="paHours">${[1,2,3,4].map(h=>`<option value="${h}">${h} ${h===1?esc(t("hourOne")):esc(t("hourMany"))}</option>`).join("")}</select>
         <div class="btnRow"><button class="btn btnGold" data-action="pastoral-adorar">${t("sendMsg")}</button>
         <button class="btn btnGhost" data-action="pastoral-form" data-f="adoracion">${t("cancelBtn")}</button></div>`
-      : `<div class="btnRow"><button class="btn btnGold" data-action="pastoral-form" data-f="adoracion">🕯️ ${t("adorBtn")}</button></div>`}
-    <h4 style="margin:12px 0 2px">${t("visitT")}</h4><p class="small">${t("visitSub")}</p>
+      : `<div class="btnRow"><button class="btn btnGold" data-action="pastoral-form" data-f="adoracion">🕯️ ${esc(t("adorBtn"))}</button></div>`}
+    <h4 style="margin:12px 0 2px">🏥 ${esc(t("sickVisitT"))}</h4><p class="small">${esc(t("sickVisitSub"))}</p>
     ${F==="visita"
       ? `<label>${t("sickNameL")}</label><input id="pvSick" placeholder="${esc(t("namePh"))}">
-        <label>${t("visitTypeL")}</label><select id="pvType"><option value="visita">${t("visitVisit")}</option><option value="comunion">${t("visitCom")}</option></select>
-        <label>${t("yourName")} · ${t("phoneL")}</label><input id="pvContact" value="${esc(state.userName||"")}" placeholder="(505) …">
-        <label>${t("addressL2")}</label><input id="pvAddr" placeholder="…">
+        <label>${t("phoneL")}</label><input id="pvPhone" value="${esc(state.userName||"")}" inputmode="tel" placeholder="(505) …">
+        <label>${t("sickPlaceL")}</label><input id="pvAddr" placeholder="…">
+        <label>${t("sickNeedsL")}</label>
+        <div class="chipRow"><label class="fchip" style="font-weight:400;cursor:pointer"><input type="checkbox" id="pvConf" style="width:auto"> ${esc(t("sickConfL"))}</label>
+        <label class="fchip" style="font-weight:400;cursor:pointer"><input type="checkbox" id="pvCom" style="width:auto"> ${esc(t("sickComL"))}</label>
+        <label class="fchip" style="font-weight:400;cursor:pointer"><input type="checkbox" id="pvUnc" style="width:auto"> ${esc(t("visitUnc"))}</label></div>
         <label>${t("messageL")}</label><textarea id="pvNotes" placeholder="…"></textarea>
         <div class="btnRow"><button class="btn btnGold bigBtn" data-action="pastoral-visita">${t("visitBtn")}</button>
         <button class="btn btnGhost" data-action="pastoral-form" data-f="visita">${t("cancelBtn")}</button></div>`
@@ -2144,7 +2171,6 @@ function renderCommunity(){
   const ED = canEdit();
   const cantos = ALL_CANTOS();
   const ENc = getLang() === "en";
-  const muro = muroAll().slice(0,6);
   const cantosLbl = getLang()==="en" ? `🎵 Songs (${cantos.length}) · click to view` : `🎵 Cantos (${cantos.length}) · clic para ver`;
   const massOpts = Object.keys(state.ministry);
   if(!massOpts.includes(state.ministryMass)) state.ministryMass = massOpts[0];
@@ -2153,7 +2179,7 @@ function renderCommunity(){
   $("#view-community").innerHTML = `
     <h2 class="serif" style="margin:4px 0">${t("communityTitle")}</h2>
     <p class="small" style="margin:2px 0 6px">${t("communitySub")}</p>
-    <div class="subnav">${[["sec-grupos","👥"],["sec-ministerios","🙌"],["sec-muro","💬"],["sec-mensajes","✉️"],["sec-medios","🎶"],["sec-eventos","📅"],["sec-vocaciones-com","🌱"],["sec-perfil","👤"]].map(([id,l])=>`<button data-action="jump" data-to="${id}">${l}</button>`).join("")}</div>
+    <div class="subnav">${[["sec-grupos","👥"],["sec-ministerios","🙌"],["sec-medios","🎶"],["sec-eventos","📅"],["sec-vocaciones-com","🌱"],["sec-perfil","👤"]].map(([id,l])=>`<button data-action="jump" data-to="${id}">${l}</button>`).join("")}</div>
 
     <section class="card" id="sec-grupos"><h3>${t("groupsTitle")}</h3><p class="sub">${t("groupsSub")}</p>
       <div class="chipRow"><button class="fchip ${state.groupCat==="Todas"?"active":""}" data-action="group-cat" data-c="Todas">${t("allCats")}</button>
@@ -2182,27 +2208,6 @@ function renderCommunity(){
       <table class="minTable">${MINISTRY_ROLES.map(r=>`<tr><td>${esc(roleLoc(r))}</td><td>${ED?`<input data-minrole="${esc(r)}" value="${esc(mm[r]||"")}" placeholder="${esc(t("unassigned"))}">`:`<span>${esc(minVal(mm[r])||"—")}</span>`}</td></tr>`).join("")}</table>
       ${ED?`<div class="btnRow"><button class="btn btnGold" data-action="ministry-save">${t("saveProgram")}</button></div>
       <p class="small">${t("savedLocal")}</p>`:lockNote()}
-    </section>
-
-    <section class="card" id="sec-muro"><h3>${t("muroTitle")}</h3><p class="sub">${t("muroSub")}</p>
-      ${muro.map(m=>`<div class="eventRow"><div class="avatar">${esc((m.name||"F").slice(0,1))}</div>
-        <div style="flex:1"><b>${esc(m.name)}</b> <span class="tag">${esc(m.kind)}</span> <span class="small">· ${esc(m.when||"")}</span><div>${esc(m.text)}</div></div>
-        ${(delOk(ED&&m.id))?`<button class="btn btnGhost" data-action="muro-del" data-id="${m.id}">${t("delete")}</button>`:""}</div>`).join("")}
-      <label>${t("yourMsg")}</label><textarea id="muroText" placeholder="${esc(t("muroPh"))}"></textarea>
-      <div class="btnRow"><select id="muroKind" style="flex:1"><option>${t("kind_greet")}</option><option>${t("kind_note")}</option><option>${t("kind_prayer")}</option></select>
-      <button class="btn btnNavy" data-action="muro-add">${t("send")}</button></div>
-    </section>
-
-    <section class="card" id="sec-mensajes"><h3>${t("msgTitle")}</h3><p class="sub">${t("msgSub")}</p>
-      ${canEdit()&&pastoralAll().length?`<div class="notice">🤲 ${t("teamHint")} <button class="backLink" data-action="jump" data-to="sec-pastoral">→</button></div>`:""}
-      ${allMessages().map(m=>`<div class="eventRow"><div style="flex:1"><div class="small">${esc(m.from)} · ${esc(newsDateLoc(m.time))} · ${esc(m.channel)}${m.to&&m.to!=="all"?` · 👥 ${esc(msgToName(m.to))}`:""}</div><b>${esc(m.title)}</b>
-        ${state.openMsg===m.id?`<p class="small" style="color:inherit">${esc(m.body)}</p><div class="btnRow">${translateHTML(((m.title || "") + "\n" + (m.body || "")))}</div>`:""}
-        </div><button class="btn btnGhost" data-action="msg-open" data-id="${m.id}">${state.openMsg===m.id?t("hideBtn"):t("open")}</button></div>`).join("")}
-      <h4 style="margin:10px 0 2px">${t("writeMsg")}</h4>
-      <label>${t("npTitle")}</label><input id="msgTitle" placeholder="${esc(t("msgTitlePh"))}">
-      <label>${t("messageL")}</label><textarea id="msgBody" placeholder="${esc(t("msgBodyPh"))}"></textarea>
-      <label>${t("msgToL")}</label><select id="msgTo"><option value="all">${esc(t("msgToAll"))}</option><option value="ministers">🙌 ${esc(t("msgMinisters"))}</option>${GROUPS.map(g=>`<option value="${g.id}">👥 ${esc(gname(g.id))}</option>`).join("")}</select>
-      <div class="btnRow"><button class="btn btnNavy" data-action="msg-add">${t("sendMsg")}</button></div>
     </section>
 
     <section class="card" id="sec-medios"><h3>${t("mediaTitle")}</h3><p class="sub">${t("mediaSub")}</p>
@@ -2239,17 +2244,23 @@ function renderCommunity(){
       <div class="btnRow"><button class="btn btnNavy" data-action="video-add">${t("addVideo")}</button></div>`:`<p class="small">${t("readOnlyNote")}</p>`}
     </section>
 
-    ${(()=>{ const evSoon = [...allEvents()].map(e=>({e, d:daysUntil(e)})).filter(x=>x.d>=0&&x.d<30).sort((a,b)=>a.d-b.d).slice(0,4);
-      const evLbl = (e) => e.date ? (()=>{ try{ return new Date(e.date+"T12:00:00").toLocaleDateString(localeOf(),{day:"numeric",month:"short"}); }catch(_){ return e.date; } })() : `${dayName(e.day)}${e.time?" · "+e.time:""}`;
+    ${(()=>{ const today = toISO(new Date());
+      const dated = [...DATED_SEEDS, ...state.customEvents.filter(e=>e.date), ...state.datedEvents]
+        .filter(e=>!state.datedHidden.includes(e.id) && e.date && e.date>=today)
+        .sort((a,b)=>(a.date||"")<(b.date||"")?-1:1).slice(0,6);
+      const evLbl = (e) => { try{ const d=new Date(e.date+"T12:00:00"); return d.toLocaleDateString(localeOf(),{weekday:"short",day:"numeric",month:"short"}) + (e.time?` · ${e.time}`:""); }catch(_){ return e.date||""; } };
       return `<section class="card" id="sec-eventos"><h3>📅 ${esc(ENc?"Upcoming Events":"Próximos Eventos")}</h3>`
-      + (evSoon.length ? evSoon.map(x=>`<div class="eventRow"><div class="dateBox"><div class="dw">${esc(dayName(x.e.day||"sun").slice(0,3).toUpperCase())}</div><div class="dn">${x.d===0?"¡HOY":x.d+"d"}</div></div>`
-        + `<div style="flex:1"><b>${esc(x.e.title)}</b><div class="small">${esc(evLbl(x.e))}${x.e.location?` · ${esc(x.e.location)}`:""}</div></div></div>`).join("")
-        : `<p class="small">${esc(ENc?"See the full calendar.":"Ver el calendario completo.")}</p>`)
-      + `<div class="btnRow"><button class="btn btnNavy" data-action="tab" data-tab="calendar">${esc(ENc?"Full Calendar":"Calendario Completo")}</button></div></section>`; })()}
+      + (dated.length ? dated.map(x=>{ const d=new Date(x.date+"T12:00:00"); const dw=isNaN(d)?"":dayName(["sun","mon","tue","wed","thu","fri","sat"][d.getDay()]).slice(0,3).toUpperCase();
+        return `<div class="eventRow"><div class="dateBox"><div class="dw">${esc(dw)}</div><div class="dn">${isNaN(d)?"✦":d.getDate()}</div></div>`
+        + `<div style="flex:1"><b>${esc(x.title)}</b><div class="small">${esc(evLbl(x))}${x.location?` · ${esc(x.location)}`:""}</div></div></div>`; }).join("")
+        : `<p class="small">${esc(ENc?"See this month's confirmed dates in the Parish Bulletin.":"Ver las fechas confirmadas del mes en el Boletín Parroquial.")}</p>`)
+      + `<div class="btnRow"><button class="btn btnNavy" data-action="more-focus" data-focus="sec-boletines">${esc(t("monthBulBtn"))}</button>`
+      + `<button class="btn btnGhost" data-action="tab" data-tab="calendar">${esc(ENc?"Full Calendar":"Calendario Completo")}</button></div></section>`; })()}
 
-    <section class="card" id="sec-vocaciones-com"><h3>🌱 ${t("tab_vocacion")}</h3>
-      <p class="sub">${esc(ENc?"Pray for vocations and learn how to respond to God's call.":"Reza por las vocaciones y conoce cómo responder al llamado de Dios.")}</p>
-      <div class="btnRow"><button class="btn btnNavy" data-action="tab" data-tab="vocacion">${t("tab_vocacion")} →</button></div>
+    <section class="card" id="sec-vocaciones-com" style="border-color:var(--gold)"><h3>🌱 ${t("tab_vocacion")}</h3>
+      <p class="sub">${esc(t("vocFeatB"))}</p>
+      <div class="btnRow"><button class="btn btnNavy" data-action="tab" data-tab="vocacion">${t("tab_vocacion")} →</button>
+      <button class="btn btnGold" data-action="ext" data-url="https://manyanet-us.org">🌐 Manyanet USA ↗</button></div>
     </section>
 
     <section class="card" id="sec-perfil"><h3>👤 ${t("myAccT")}</h3>
@@ -2340,16 +2351,26 @@ function accountMgrHTML(){
     </div></div>`; }).join("") : `<p class="small">${t("accEmpty")}</p>`;
   return h;
 }
+// Sedes fijas de la parroquia: aunque exista un ajuste guardado antiguo
+// (Contenidos → Parroquia), San Pedro siempre aparece con sus horarios.
+const SAN_PEDRO_SEDE = { id:"san-pedro", name:"Capilla de San Pedro", city:"Santa Cruz, NM",
+  address:"Misión de Santa Cruz de la Cañada", phone:"(505) 753-3345",
+  web:"https://www.hcccsantacruz.org", priest:"Rev Father Hernando Cortes, SF",
+  greeting:"Capilla misión de la parroquia.",
+  massTimes:{ Sunday:["Ver boletín"], Saturday:["Ver boletín"], Daily:["Vie · 6:00 PM (ver boletín)"] },
+  confession:"Ver boletín", adoration:"Ver boletín", accent:"#5b4a8a" };
+function parishesEff(){
+  const list = [...PARISHES];
+  if(!list.some(p=>p && p.id==="san-pedro")) list.push(SAN_PEDRO_SEDE);
+  return list;
+}
 function appCtx(){ return { ED: canEdit(), parishId: state.parishId, parishName: parish().name, refresh: ()=>{ try { render(); renderMore(); renderCommunity(); renderHome(); renderCalendar(); renderPray(); } catch(e){} } }; }
 function renderMore(){
   const p = parish();
   const ED = canEdit();
   const bOpen = allBulletins().find(b=>b.id===state.bulletinOpen);
-  const muro = muroAll().slice(0,6);
   const intTypes = INT_ES;
   const ints = allIntenciones().filter(i=>state.intencionFilter==="Todas"||i.type===state.intencionFilter);
-  const newsCats = ["Todas","Diócesis","País","Iglesia"];
-  const news = allNews().filter(n=>state.newsFilter==="Todas"||n.cat===state.newsFilter);
   const massOpts = Object.keys(state.ministry);
   if(!massOpts.includes(state.ministryMass)) state.ministryMass = massOpts[0];
   const mm = { ...(state.ministry[state.ministryMass] || {}), ...((Sync.online && Sync.ministrySrv[state.ministryMass]) || {}) };
@@ -2363,12 +2384,15 @@ function renderMore(){
 
     <section class="card" id="sec-parroquia"><h3>⛪ ${esc(getLang()==="en"?"Parish":"Parroquia")}</h3>
       <p class="sub">${esc(getLang()==="en"?"Your parish in this app.":"Tu parroquia en esta app.")}</p>
-      ${PARISHES.map(pp=>`
+      ${parishesEff().map(pp=>`
       <div class="optRow ${pp.id===state.parishId?"sel":""}" data-action="parish-pick" data-id="${pp.id}">
         <div class="churchMark" style="background:${pp.accent};color:#fff">✠</div>
         <div><b>${esc(pp.name)}</b><div class="small">${esc(pp.city)}${pp.priest?` · ${esc(pp.priest)}`:""}</div></div>
         ${pp.id===state.parishId?'<span style="margin-left:auto">✓</span>':""}
-      </div>`).join("")}
+      </div>
+      <div class="small" style="margin:2px 0 12px;line-height:1.7">📍 ${esc(pp.address||"")}${pp.city?` · ${esc(pp.city)}`:""}${pp.phone?` · <a href="tel:${esc(pp.phone.replace(/[^+\d]/g,""))}">${esc(pp.phone)}</a>`:""}
+        ${pp.massTimes?`<br>⛪ <b>${esc(t("schSun"))}:</b> ${esc((pp.massTimes.Sunday||[]).join(" · ")||"—")} · <b>${esc(t("schSat"))}:</b> ${esc((pp.massTimes.Saturday||[]).join(" · ")||"—")} · <b>${esc(t("schWeek"))}:</b> ${esc((pp.massTimes.Daily||[]).join(" · ")||"—")}`:""}
+        ${pp.confession?`<br>🕊️ <b>${esc(t("schConf"))}:</b> ${esc(parStr(pp.confession))}`:""}</div>`).join("")}
     </section>
 
     <section class="card" id="sec-letra"><h3>${t("fontT")}</h3><p class="sub">${t("fontSub")}</p>
@@ -2489,8 +2513,20 @@ function renderMore(){
         <button class="btn btnGhost" data-action="news-refresh" ${newsLiveLoading ? "disabled" : ""}>${newsLiveLoading ? esc(t("newsUpdating")) : esc(t("newsUpdate"))}</button>
         ${newsLiveTs ? `<span class="small">${esc(newsLiveLabel())}</span>` : ""}
       </div>
-      <div class="chipRow">${newsCats.map(c=>`<button class="fchip ${state.newsFilter===c?"active":""}" data-action="news-filter" data-c="${c}">${c==="Todas"?t("allCats"):esc(newsCatLoc(c))}</button>`).join("")}</div>
-      ${news.map(newsRowHTML).join("") || `<p class="small">${t("noEvents")}</p>`}
+      ${(()=>{ const own=[...Sync.coll("news"), ...state.newsExtra];
+        const groups=[
+          {id:"Parroquia", title:t("newsSecParish"), items:own},
+          {id:"Diócesis", title:t("newsSecDiocese"), items:newsLive.filter(n=>n.cat==="Diócesis")},
+          {id:"País", title:t("newsSecBishops"), items:newsLive.filter(n=>n.cat==="País")},
+          {id:"Iglesia", title:t("newsSecVatican"), items:newsLive.filter(n=>n.cat==="Iglesia")},
+        ];
+        if(!newsLive.length && !own.length) groups[0].items = NEWS;
+        return groups.map(g=>`
+        <div class="optRow ${state.newsOpen===g.id?"sel":""}" data-action="news-sec" data-id="${esc(g.id)}">
+          <div><b>${esc(g.title)}</b> <span class="tag">${g.items.length}</span></div>
+          <span style="margin-left:auto">${state.newsOpen===g.id?"▾":"›"}</span>
+        </div>
+        ${state.newsOpen===g.id ? `<div style="margin:2px 0 10px">${g.items.map(newsRowHTML).join("") || `<p class="small">${t("noEvents")}</p>`}</div>` : ""}`).join(""); })()}
       ${ED?`<h4 style="margin:10px 0 2px">${t("pubNews")}</h4>
       <div class="grid2"><div><label>${t("sectionL")}</label><select id="nwCat"><option value="Diócesis">${esc(newsCatLoc("Diócesis"))}</option><option value="País">${esc(newsCatLoc("País"))}</option><option value="Iglesia">${esc(newsCatLoc("Iglesia"))}</option></select></div>
       <div><label>${t("npTitle")}</label><input id="nwTitle" placeholder="${esc(t("nwTitlePh"))}"></div></div>
@@ -2959,17 +2995,21 @@ document.addEventListener("click", e=>{
   else if(a==="pastoral-form"){ state._pastoralForm = state._pastoralForm===el.dataset.f?null:el.dataset.f; state._pastoralSent=""; renderMore(); setTimeout(()=>{ $("#sec-pastoral")?.scrollIntoView({behavior:"smooth"}); },60); }
   else if(a==="pastoral-adorar"){ const n=val("#paName"); if(!n) return;
     const dstr = new Date().toLocaleString(localeOf(),{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-    const tu=$("#paTurno")?.value||"";
-    const rec={id:"pa"+Date.now(), from:n, time:dstr, channel:"Adoración", to:"g16", title:"🕯️ "+t("adorBtn")+" · "+tu, body:n+" · "+(val("#paPhone")||"—")+" · "+t("turnoL")+": "+tu, priv:"adoracion"};
+    const hrs=+($("#paHours")?.value||1)||1, day=val("#paDay");
+    const rec={id:"pa"+Date.now(), from:n, time:dstr, channel:"Adoración", to:"g16",
+      title:"🕯️ "+t("adorSignupT")+" · "+hrs+(hrs===1?" "+t("hourOne"):" "+t("hourMany"))+(day?" · "+day:""),
+      body:n+" · "+(val("#paPhone")||"—")+" · "+hrs+(hrs===1?" "+t("hourOne"):" "+t("hourMany"))+(day?" · "+day:""), priv:"adoracion"};
+    const list=store.get("pastoral.adoracion", []); list.unshift({...rec, mine:true}); store.set("pastoral.adoracion", list);
     const done=()=>{ store.set("msgs.unread", true); state._pastoralSent=t("sentOk"); state._pastoralForm=null; renderMore(); renderHome(); setTimeout(()=>{ $("#sec-pastoral")?.scrollIntoView({behavior:"smooth"}); },80); };
     if(pubBoth(2, rec, done)) return;
     state.pastoralExtra.unshift({...rec, mine:true}); store.set("pastoral.extra", state.pastoralExtra); done(); }
   else if(a==="pastoral-visita"){ const s=val("#pvSick"); if(!s) return;
     const dstr = new Date().toLocaleString(localeOf(),{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-    const tp=$("#pvType")?.value||"visita";
-    const rec={id:"pv"+Date.now(), from:val("#pvContact")||state.userName||"Feligresía", time:dstr, channel:"Pastoral de enfermos", to:"g10",
-      title:"🏠 "+(tp==="comunion"?t("visitCom"):t("visitVisit"))+" · "+s,
-      body:s+" · "+(val("#pvAddr")||"—")+" · "+(val("#pvContact")||"—")+(val("#pvNotes")?" · "+val("#pvNotes"):""), priv:"visita"};
+    const needs=[$("#pvConf")?.checked?t("sickConfL"):"", $("#pvCom")?.checked?t("sickComL"):"", $("#pvUnc")?.checked?t("visitUnc"):""].filter(Boolean).join(" + ")||"—";
+    const rec={id:"pv"+Date.now(), from:val("#pvPhone")||state.userName||"Feligresía", time:dstr, channel:"Pastoral de enfermos", to:"g10",
+      title:"🏥 "+t("sickVisitT")+" · "+s,
+      body:s+" · "+(val("#pvAddr")||"—")+" · "+(val("#pvPhone")||"—")+" · "+t("sickNeedsL")+" "+needs+(val("#pvNotes")?" · "+val("#pvNotes"):""), priv:"visita"};
+    const list=store.get("pastoral.visitas", []); list.unshift({...rec, mine:true}); store.set("pastoral.visitas", list);
     const done=()=>{ store.set("msgs.unread", true); state._pastoralSent=t("sentOk"); state._pastoralForm=null; renderMore(); setTimeout(()=>{ $("#sec-pastoral")?.scrollIntoView({behavior:"smooth"}); },80); };
     if(pubBoth(2, rec, done)) return;
     state.pastoralExtra.unshift({...rec, mine:true}); store.set("pastoral.extra", state.pastoralExtra); done(); }
@@ -3028,6 +3068,7 @@ document.addEventListener("click", e=>{
     if(Sync.online){ if(!Sync.isAdmin) return; srvOp(Sync.del(2, id), renderMore); }
     state.pastoralExtra=state.pastoralExtra.filter(r=>r.id!==id); store.set("pastoral.extra", state.pastoralExtra); renderMore(); }
   else if(a==="news-filter"){ state.newsFilter=el.dataset.c; renderMore(); }
+  else if(a==="news-sec"){ state.newsOpen = state.newsOpen===el.dataset.id ? null : el.dataset.id; renderMore(); setTimeout(()=>{ $("#sec-noticias")?.scrollIntoView({behavior:"smooth"}); },60); }
   else if(a==="news-refresh"){ fetchLiveNews(true).catch(()=>{}); }
   else if(a==="news-add"){ if(!canEdit()) return; const c=$("#nwCat")?.value||"Diócesis", t2=val("#nwTitle"), x=val("#nwBody"); if(!t2||!x) return;
     const rec={id:"n"+Date.now(), cat:c, date:"", title:t2, body:x};
@@ -3126,7 +3167,7 @@ document.addEventListener("click", e=>{
   else if(a==="fiesta-oracion"){ state._fiestaOpen = el.dataset.id; renderHome(); }
   else if(a==="fiesta-cerrar"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; state._fiestaOpen = null; renderHome(); }
   else if(a==="fiesta-escuchar"){ const fp = PastoralPub.get(el.dataset.id); if(fp && (fp.oracion_hogar || fp.mensaje)) speak(((fp.titulo ? fp.titulo + ". " : "") + (fp.oracion_hogar || fp.mensaje))); }
-  else if(a==="bell"){ stopSpeak(); state.tab="community"; render(); setTimeout(()=>$("#sec-mensajes")?.scrollIntoView({behavior:"smooth"}),80); store.set("msgs.unread", false); renderTop(); }
+  else if(a==="bell"){ stopSpeak(); state.tab="more"; render(); setTimeout(()=>$("#sec-pastoral")?.scrollIntoView({behavior:"smooth"}),80); store.set("msgs.unread", false); renderTop(); }
 });
 
 setFavicon();
