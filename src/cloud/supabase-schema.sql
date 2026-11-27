@@ -134,3 +134,30 @@ begin
     null;
   end;
 end $$;
+
+-- ============================================================
+-- Visitas diarias de la app (estadísticas del administrador).
+-- Ejecutar UNA vez (pega solo desde aquí si ya ejecutaste lo de arriba).
+-- Una fila = un dispositivo abrió la app ese día (fecha + id anónimo del
+-- teléfono; nada personal). La app hace upsert sola al abrirse; el panel
+-- de Administración (Más → 🔐) cuenta filas por fecha.
+-- RLS: lectura y registro públicos (modelo demo parroquial); sin update
+-- ni delete por anon.
+-- ============================================================
+create table if not exists public.visitas_app (
+  fecha          date        not null,
+  dispositivo    text        not null,
+  primera_vista  timestamptz not null default now(),
+  primary key (fecha, dispositivo)
+);
+
+create index if not exists idx_visitas_fecha
+  on public.visitas_app (fecha desc);
+
+alter table public.visitas_app enable row level security;
+
+drop policy if exists "public read"   on public.visitas_app;
+drop policy if exists "public insert" on public.visitas_app;
+
+create policy "public read"   on public.visitas_app for select using (true);
+create policy "public insert" on public.visitas_app for insert with check (true);
