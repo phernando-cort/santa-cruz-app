@@ -513,14 +513,36 @@ async function fetchLiveNews(force = false){
   return newsLive;
 }
 try{ window.fetchLiveNews = fetchLiveNews; }catch(e){}
-// Botón discreto para leer avisos/cartas/noticias en la lengua propia:
-// aparece en todo idioma distinto del español (el contenido del párroco
-// y las fiestas se escriben en español).
+// Traducción automática DENTRO de la app (sin salir a Google):
+// MyMemory (gratis, sin clave, permite CORS) + caché local para no repetir.
+// El botón aparece en todo idioma distinto del español (el contenido del
+// párroco y las fiestas se escriben en español); al pulsarlo inserta la
+// traducción debajo, y al pulsarlo de nuevo la oculta.
+const TR_SRC = {};
+let TR_N = 0;
 function translateHTML(text){
   const L = getLang();
   if(L === "es") return "";
-  const u = "https://translate.google.com/?sl=auto&tl=" + encodeURIComponent(L) + "&text=" + encodeURIComponent(String(text || "").slice(0, 1800));
-  return `<a class="btn btnGhost" href="${esc(u)}" target="_blank" rel="noopener">${esc(t("translateBtn"))}</a>`;
+  const id = "tr" + (++TR_N);
+  TR_SRC[id] = String(text || "").slice(0, 1800);
+  return `<button class="btn btnGhost" data-action="translate-inline" data-k="${id}" data-tl="${esc(L)}">${esc(t("translateBtn"))}</button>`;
+}
+function trHash(s){ let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function trCacheGet(h, tl){ try{ const c = JSON.parse(localStorage.getItem("tr.cache.v1") || "{}"); return c[h + ":" + tl] || ""; }catch{ return ""; } }
+function trCacheSet(h, tl, v){ try{ const c = JSON.parse(localStorage.getItem("tr.cache.v1") || "{}"); c[h + ":" + tl] = v; const ks = Object.keys(c); while(ks.length > 200) delete c[ks.shift()]; localStorage.setItem("tr.cache.v1", JSON.stringify(c)); }catch{} }
+async function myMemory(q, pair){
+  const u = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(q) + "&langpair=" + encodeURIComponent(pair);
+  const j = await (await fetch(u, { cache: "no-store" })).json();
+  const s = String((j && j.responseData && j.responseData.translatedText) || "");
+  if(!s || /MYMEMORY WARNING|INVALID EMAIL|QUERY LENGTH LIMIT|NO QUERY SPECIFIED/i.test(s)) throw new Error("tr");
+  return s;
+}
+function trChunks(s){
+  const out = [];
+  for(const p of String(s).split(/\n+/)){ let t = p.trim(); if(!t) continue;
+    while(t.length > 450){ let k = t.lastIndexOf(" ", 450); if(k < 200) k = 450; out.push(t.slice(0, k)); t = t.slice(k).trim(); }
+    if(t) out.push(t); }
+  return out.length ? out : [String(s)];
 }
 // Textos estáticos del armazón (hojas/modales): las pestañas ya las traduce
 // renderTop; aquí van títulos, subtítulos, botones y etiquetas aria.
@@ -2846,6 +2868,33 @@ document.addEventListener("click", e=>{
   else if(a==="admin-logout"){ Sync.logout(); state.admin=false; store.set("admin.auth", false); state._admMsg=""; renderMore(); }
   else if(a==="gate-mode"){ state.gateMode = el.dataset.m || "invite"; state._gateMsg = ""; renderGate(); }
   else if(a==="visitor-code"){ state._forceGate = true; state._gateMsg = ""; renderGate(); }
+  else if(a==="translate-inline"){
+    const k = el.dataset.k, tl = el.dataset.tl || getLang();
+    const src = TR_SRC[k] || "";
+    if(!src) return;
+    const row = el.closest(".btnRow");
+    const shown = row ? row.nextElementSibling : null;
+    if(shown && shown.classList && shown.classList.contains("autoTr")){ shown.remove(); el.innerHTML = esc(t("translateBtn")); return; }
+    const h = trHash(src), cached = trCacheGet(h, tl);
+    const showTr = (txt) => {
+      if(!el.isConnected) return;
+      const d = document.createElement("div");
+      d.className = "autoTr notice"; d.style.whiteSpace = "pre-line"; d.textContent = txt;
+      if(row) row.insertAdjacentElement("afterend", d); else el.insertAdjacentElement("afterend", d);
+      el.innerHTML = "👁 " + esc(t("showOriginal"));
+    };
+    if(cached){ showTr(cached); return; }
+    el.disabled = true; const old = el.innerHTML; el.textContent = "… " + t("translating");
+    (async () => {
+      try{
+        const outs = [];
+        for(const p of trChunks(src)) outs.push(await myMemory(p, "es|" + tl));
+        const txt = outs.join("\n");
+        trCacheSet(h, tl, txt);
+        el.disabled = false; showTr(txt);
+      }catch(e){ el.disabled = false; if(el.isConnected) el.innerHTML = old; toast(t("translationFail")); }
+    })();
+  }
   else if(a==="gate-back"){ state._forceGate = false; state._gateMsg = ""; render(); }
   else if(a==="gate-redeem"){
     const n = val("#gateName"), c = normCode($("#gateCode")?.value);
