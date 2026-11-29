@@ -144,7 +144,7 @@ const state = {
   editors: store.get("admin.editors", []),
   _admMsg: "",
   inviteOk: store.get("invite.ok", false),
-  visitor: store.get("visitor.ok", false),
+  visitor: store.get("visitor.ok", true), // la app abre directo como visita (igual en iPhone y Android); el código solo se pide al tocar "Tengo código"
   _gateMsg: "",
   _forceGate: false,
   givingAmt: 25,
@@ -266,7 +266,7 @@ function inviteCodeEff(){
 function renderGate(){
   const ov = $("#gateOverlay");
   if(!ov) return;
-  if((sessionOk() || state.visitor) && !state._forceGate){ ov.hidden = true; ov.innerHTML = ""; delete ov.dataset.m; state._forceGate = false; return; }
+  if((sessionOk() || state.visitor) && !state.pendingInvite && !state._forceGate){ ov.hidden = true; ov.innerHTML = ""; delete ov.dataset.m; state._forceGate = false; return; }
   if(!["invite","login","admin"].includes(state.gateMode)) state.gateMode = "invite";
   if(!ov.hidden && ov.dataset.m === state._gateMsg && ov.dataset.l === state.lang && ov.dataset.g === state.gateMode) return;
   ov.hidden = false;
