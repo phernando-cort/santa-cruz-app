@@ -513,13 +513,14 @@ async function fetchLiveNews(force = false){
   return newsLive;
 }
 try{ window.fetchLiveNews = fetchLiveNews; }catch(e){}
-// Botón discreto para leer avisos/cartas/noticias en la lengua materna:
-// solo aparece cuando el idioma actual no es es ni en.
+// Botón discreto para leer avisos/cartas/noticias en la lengua propia:
+// aparece en todo idioma distinto del español (el contenido del párroco
+// y las fiestas se escriben en español).
 function translateHTML(text){
   const L = getLang();
-  if(L === "es" || L === "en") return "";
+  if(L === "es") return "";
   const u = "https://translate.google.com/?sl=auto&tl=" + encodeURIComponent(L) + "&text=" + encodeURIComponent(String(text || "").slice(0, 1800));
-  return `<a class="btn btnGhost" href="${esc(u)}" target="_blank" rel="noopener">🌐 ${esc(t("translateBtn"))}</a>`;
+  return `<a class="btn btnGhost" href="${esc(u)}" target="_blank" rel="noopener">${esc(t("translateBtn"))}</a>`;
 }
 // Textos estáticos del armazón (hojas/modales): las pestañas ya las traduce
 // renderTop; aquí van títulos, subtítulos, botones y etiquetas aria.
