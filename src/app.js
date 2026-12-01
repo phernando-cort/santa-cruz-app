@@ -1021,20 +1021,20 @@ function fiestaThemeOf(f){ const th = String((f && f.tema_visual) || "ordinario"
 // sesión). No ocupa espacio en el Inicio: al cerrar, la app queda limpia.
 function fiestaEntryHTML(f){
   const emo = { navidad:"🎄", cuaresma:"✝️", pascua:"🌅", patronal:"⛪", ordinario:"✠" }[fiestaThemeOf(f)];
+  const full = state._fiestaFull === f.id;
   return `<div class="fiestaOverlay" data-action="fiesta-dismiss" data-id="${esc(f.id)}">`
     + `<div class="fiestaModal fiestaEntry theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(f.titulo)}">`
     + `<div class="fiestaEmoji big" aria-hidden="true">${emo}</div>`
     + `<h3>${esc(f.titulo)}</h3>`
-    + (f.subtitulo ? `<p class="fiestaSub">${esc(f.subtitulo)}</p>` : "")
-    + (f.mensaje ? `<p class="fiestaMsg">${esc(f.mensaje)}</p>` : "")
+    + (full && f.mensaje ? `<p class="fiestaMsg">${esc(f.mensaje)}</p>` : "")
     + `<div class="btnRow col">`
-    + (f.oracion_hogar ? `<button class="btn btnGold bigBtn" data-action="fiesta-oracion" data-id="${esc(f.id)}">🙏 ${esc(t("fiestaHomePrayer"))}</button>` : "")
-    + `<button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">${esc(t("listen"))}</button>`
+    + (!full && f.mensaje ? `<button class="btn btnNavy" data-action="fiesta-leer" data-id="${esc(f.id)}">📖 ${esc(t("fiestaReadMore"))}</button>` : "")
+    + (full && f.oracion_hogar ? `<button class="btn btnGold bigBtn" data-action="fiesta-oracion" data-id="${esc(f.id)}">🙏 ${esc(t("fiestaHomePrayer"))}</button>` : "")
+    + (full ? `<button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">${esc(t("listen"))}</button>` : "")
     + `<button class="btn btnGhost light" data-action="fiesta-dismiss" data-id="${esc(f.id)}">✕ ${esc(t("fiestaCloseContinue"))}</button>`
-    + (f.mensaje ? translateHTML(((f.titulo || "") + "\n" + (f.mensaje || ""))) : "")
+    + (full ? translateHTML(((f.titulo || "") + "\n" + (f.mensaje || ""))) : translateHTML(f.titulo || ""))
     + `</div></div></div>`;
-}
-function cartaPastoralHTML(c){
+}function cartaPastoralHTML(c){
   const fmt = (iso) => { try { return new Date(iso + "T12:00:00").toLocaleDateString(localeOf(), { day:"numeric", month:"short" }); } catch(e){ return iso; } };
   return `<section class="card cartaProg" id="pastoral-${esc(String(c.id||""))}"><h3>💌 ${esc(c.titulo)}</h3>`
     + (c.subtitulo ? `<p class="sub">${esc(c.subtitulo)}</p>` : "")
@@ -1293,7 +1293,8 @@ function renderHome(){
     <label>${t("pvNamesL")}</label><textarea id="hpNames" placeholder="…"></textarea>
     <label>${t("pvKindL")}</label><select id="hpKind"><option value="enfermos">${t("pvSick")}</option><option value="difuntos">${t("pvDep")}</option></select>
     <label><input type="checkbox" id="hpPub" style="width:auto"> ${esc(t("pubPetition"))}</label>
-    <div class="btnRow"><button class="btn btnGold" data-action="home-prayer-add">${t("sendMsg")}</button></div>
+          <p class="small">👁️ ${t("sharedNote")}</p>
+<div class="btnRow"><button class="btn btnGold" data-action="home-prayer-add">${t("sendMsg")}</button></div>
   </section>`;
   const visitCard = `<section class="card" id="sec-home-visit"><h3>🏠 ${esc(t("needCommunion"))}</h3>
     <p class="sub">${esc(t("communionSub"))}</p>
@@ -1303,7 +1304,8 @@ function renderHome(){
     <div class="grid2"><div><label>${t("yourName")}</label><input id="hcContact" value="${esc(state.userName||"")}" placeholder="…"></div>
     <div><label>${t("phoneL")}</label><input id="hcPhone" inputmode="tel" placeholder="(505) …"></div></div>
     <label>${t("messageL")}</label><textarea id="hcNotes" placeholder="…"></textarea>
-    <div class="btnRow"><button class="btn btnGold bigBtn" data-action="home-visit-add">${t("sendMsg")}</button></div>
+          <p class="small">👁️ ${t("sharedNote")}</p>
+<div class="btnRow"><button class="btn btnGold bigBtn" data-action="home-visit-add">${t("sendMsg")}</button></div>
     <div class="small">✉️ <a href="mailto:holycross.admoffice@gmail.com">holycross.admoffice@gmail.com</a> · ☎ <a href="tel:+15057533345">(505) 753-3345</a></div>
   </section>`;
   const rank = Object.fromEntries(state.order.map((id,i)=>[id,i]));
@@ -2046,7 +2048,8 @@ function dirFormHTML(){
     <div class="grid2"><div><label>${t("annivL")}</label><input id="dmCouple" value="${esc(m?.anniversary?.couple||"")}" placeholder="${esc(t("couplePh"))}"></div>
     <div><label>${t("dateL")} (MM-DD)</label><input id="dmAnniv" value="${esc(m?.anniversary?.md||"")}" placeholder="06-14"></div></div>
     <label>${t("notesL2")}</label><textarea id="dmNotes" placeholder="${esc(t("notesPh"))}">${esc(m?.notes||"")}</textarea>
-    <div class="btnRow"><button class="btn btnGold" data-action="dir-save">${t("saveMember")}</button>
+        <p class="small">👁️ ${t("sharedNote")}</p>
+<div class="btnRow"><button class="btn btnGold" data-action="dir-save">${t("saveMember")}</button>
     <button class="btn btnGhost" data-action="dir-cancel">${t("cancelBtn")}</button></div>`;
 
 }
@@ -2158,7 +2161,8 @@ function pastoralHTML(){
         <label>${t("phoneL")}</label><input id="paPhone" inputmode="tel" placeholder="(505) …">
         <label>${t("adorDayL")}</label><input id="paDay" placeholder="${esc(t("adorDayPh"))}">
         <label>${t("adorHoursL")}</label><select id="paHours">${[1,2,3,4].map(h=>`<option value="${h}">${h} ${h===1?esc(t("hourOne")):esc(t("hourMany"))}</option>`).join("")}</select>
-        <div class="btnRow"><button class="btn btnGold" data-action="pastoral-adorar">${t("sendMsg")}</button>
+                <p class="small">👁️ ${t("sharedNote")}</p>
+<div class="btnRow"><button class="btn btnGold" data-action="pastoral-adorar">${t("sendMsg")}</button>
         <button class="btn btnGhost" data-action="pastoral-form" data-f="adoracion">${t("cancelBtn")}</button></div>`
       : `<div class="btnRow"><button class="btn btnGold" data-action="pastoral-form" data-f="adoracion">🕯️ ${esc(t("adorBtn"))}</button></div>`}
     <h4 style="margin:12px 0 2px">🏥 ${esc(t("sickVisitT"))}</h4><p class="small">${esc(t("sickVisitSub"))}</p>
@@ -2171,14 +2175,16 @@ function pastoralHTML(){
         <label class="fchip" style="font-weight:400;cursor:pointer"><input type="checkbox" id="pvCom" style="width:auto"> ${esc(t("sickComL"))}</label>
         <label class="fchip" style="font-weight:400;cursor:pointer"><input type="checkbox" id="pvUnc" style="width:auto"> ${esc(t("visitUnc"))}</label></div>
         <label>${t("messageL")}</label><textarea id="pvNotes" placeholder="…"></textarea>
-        <div class="btnRow"><button class="btn btnGold bigBtn" data-action="pastoral-visita">${t("visitBtn")}</button>
+                <p class="small">👁️ ${t("sharedNote")}</p>
+<div class="btnRow"><button class="btn btnGold bigBtn" data-action="pastoral-visita">${t("visitBtn")}</button>
         <button class="btn btnGhost" data-action="pastoral-form" data-f="visita">${t("cancelBtn")}</button></div>`
       : `<div class="btnRow"><button class="btn btnGold bigBtn" data-action="pastoral-form" data-f="visita">🏠 ${t("visitBtn")}</button></div>`}
-    <h4 style="margin:12px 0 2px">${t("privT")}</h4><p class="small">🔒 ${t("privSub")}</p>
+    <h4 style="margin:12px 0 2px">${t("privT")}</h4><p class="small">👁️ ${t("privSub")}</p>
     <label>${t("pvNamesL")}</label><textarea id="ppNames" placeholder="…"></textarea>
     <label>${t("pvKindL")}</label><select id="ppKind"><option value="enfermos">${t("pvSick")}</option><option value="difuntos">${t("pvDep")}</option></select>
     <label><input type="checkbox" id="ppPub" style="width:auto"> ${esc(t("pubPetition"))}</label>
-    <div class="btnRow"><button class="btn btnNavy" data-action="pastoral-privada">${t("sendMsg")}</button></div>
+        <p class="small">👁️ ${t("sharedNote")}</p>
+<div class="btnRow"><button class="btn btnNavy" data-action="pastoral-privada">${t("sendMsg")}</button></div>
     <h4 style="margin:12px 0 2px">${t("rinconT")}</h4><p class="small">${t("rinconSub")}</p>
     <p style="font-size:14.5px;line-height:1.6;white-space:pre-line">${esc(refl)}</p>
     <details class="ordDet"><summary>🕯️ ${esc(t("advT"))}</summary>
@@ -3218,7 +3224,8 @@ document.addEventListener("click", e=>{
     if(Sync.online){ if(!Sync.isAdmin || !id) { renderMore(); return; } srvOp(Sync.del(10, id), renderMore); return; }
     renderMore();
   }
-  else if(a==="fiesta-dismiss"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; const id = el.dataset.id; try{ if(id) sessionStorage.setItem("pastoral.fiesta.seen." + id, "1"); }catch(e2){} if(state._fiestaOpen === id) state._fiestaOpen = null; renderHome(); }
+  else if(a==="fiesta-dismiss"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; const id = el.dataset.id; try{ if(id) sessionStorage.setItem("pastoral.fiesta.seen." + id, "1"); }catch(e2){} if(state._fiestaOpen === id) state._fiestaOpen = null; state._fiestaFull = null; renderHome(); }
+  else if(a==="fiesta-leer"){ state._fiestaFull = el.dataset.id; renderHome(); }
   else if(a==="fiesta-oracion"){ state._fiestaOpen = el.dataset.id; renderHome(); }
   else if(a==="fiesta-cerrar"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; state._fiestaOpen = null; renderHome(); }
   else if(a==="fiesta-escuchar"){ const fp = PastoralPub.get(el.dataset.id); if(fp && (fp.oracion_hogar || fp.mensaje)) speak(((fp.titulo ? fp.titulo + ". " : "") + (fp.oracion_hogar || fp.mensaje))); }
