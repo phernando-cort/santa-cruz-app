@@ -544,6 +544,46 @@ function trChunks(s){
     if(t) out.push(t); }
   return out.length ? out : [String(s)];
 }
+// ---------- fiesta siempre en inglés + opción a otros idiomas ----------
+// El aviso lo escribe la oficina en español, pero el pop-up abre SIEMPRE en
+// inglés. Traduce en segundo plano con MyMemory (es->en) + caché, muestra el
+// inglés en cuanto llega y deja un botón para ver el original en español.
+// Si el idioma de la app es otro (fr, pt…), se suma el botón 🌐 existente
+// que traduce del español a ese idioma.
+function fiestaEnGet(src){ try{ const s = String(src || ""); if(!s.trim()) return ""; return trCacheGet(trHash(s), "en") || ""; }catch{ return ""; } }
+async function fiestaFetchEn(src){
+  const s = String(src || ""); if(!s.trim()) return "";
+  const h = trHash(s), old = trCacheGet(h, "en");
+  if(old) return old;
+  const outs = [];
+  for(const p of trChunks(s)) outs.push(await myMemory(p, "es|en"));
+  const txt = outs.join("\n");
+  trCacheSet(h, "en", txt);
+  return txt;
+}
+function fiestaEnsureEn(f){
+  if(!f) return;
+  const id = String(f.id || "");
+  const jobs = [];
+  if(f.titulo && !fiestaEnGet(f.titulo)) jobs.push(fiestaFetchEn(f.titulo));
+  if(f.mensaje && !fiestaEnGet(f.mensaje)) jobs.push(fiestaFetchEn(f.mensaje));
+  if(f.oracion_hogar && !fiestaEnGet(f.oracion_hogar)) jobs.push(fiestaFetchEn(f.oracion_hogar));
+  if(!jobs.length) return;
+  (async () => {
+    try{ await Promise.all(jobs); }catch{}
+    try{
+      const tEn = fiestaEnGet(f.titulo), mEn = fiestaEnGet(f.mensaje), oEn = fiestaEnGet(f.oracion_hogar);
+      const showEs = state._fiestaEsId === id;
+      if(showEs) return;
+      const tEl = document.querySelector(`[data-fz-t="${CSS.escape(id)}"]`);
+      if(tEl && tEn) tEl.textContent = tEn;
+      const mEl = document.querySelector(`[data-fz-m="${CSS.escape(id)}"]`);
+      if(mEl && mEn) mEl.textContent = mEn;
+      const oEl = document.querySelector(`[data-fz-o="${CSS.escape(id)}"]`);
+      if(oEl && oEn) oEn && (oEl.textContent = oEn);
+    }catch{}
+  })();
+}
 // Textos estáticos del armazón (hojas/modales): las pestañas ya las traduce
 // renderTop; aquí van títulos, subtítulos, botones y etiquetas aria.
 function renderStatic(){
@@ -1017,22 +1057,37 @@ function weekAgendaHTML(){
 // del Párroco fija: la fiesta va PRIMERO en el Inicio y las cartas programadas
 // se listan ordenadas justo antes de ella; lo pasado/futuro se oculta solo.
 function fiestaThemeOf(f){ const th = String((f && f.tema_visual) || "ordinario"); return ["navidad","cuaresma","pascua","patronal","ordinario"].includes(th) ? th : "ordinario"; }
-// Pop-up de entrada: la fiesta vigente saluda al abrir la app (una vez por
-// sesión). No ocupa espacio en el Inicio: al cerrar, la app queda limpia.
+// Pop-up de entrada: abre SIEMPRE en inglés (una vez por sesión).
+// La oficina lo escribe en español; aquí se muestra la traducción al inglés
+// en cuanto llega (caché local) + botón para ver el original en español +
+// botón 🌐 a otros idiomas cuando la app está en otro idioma.
 function fiestaEntryHTML(f){
   const emo = { navidad:"🎄", cuaresma:"✝️", pascua:"🌅", patronal:"⛪", ordinario:"✠" }[fiestaThemeOf(f)];
   const full = state._fiestaFull === f.id;
-  return `<div class="fiestaOverlay" data-action="fiesta-dismiss" data-id="${esc(f.id)}">`
-    + `<div class="fiestaModal fiestaEntry theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(f.titulo)}">`
+  const id = String(f.id || "");
+  const showEs = state._fiestaEsId === id;
+  const tEn = fiestaEnGet(f.titulo);
+  const mEn = fiestaEnGet(f.mensaje);
+  const titleShown = showEs ? f.titulo : (tEn || f.titulo);
+  const msgShown = showEs ? f.mensaje : (mEn || f.mensaje);
+  const needTr = (!showEs && f.titulo && !tEn) ? `<div class="small">⏳ Translating to English…</div>` : "";
+  const L = getLang();
+  const otherBtn = (L !== "es" && L !== "en") ? translateHTML(((f.titulo || "") + "\n" + (f.mensaje || ""))) : "";
+  const toggleBtn = showEs
+    ? `<button class="btn btnGhost light" data-action="fiesta-toggle-es" data-id="${esc(id)}">🇺🇸 See in English</button>`
+    : `<button class="btn btnGhost light" data-action="fiesta-toggle-es" data-id="${esc(id)}">👁 Ver original (ES)</button>`;
+  return `<div class="fiestaOverlay" data-action="fiesta-dismiss" data-id="${esc(id)}">`
+    + `<div class="fiestaModal fiestaEntry theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(titleShown)}">`
     + `<div class="fiestaEmoji big" aria-hidden="true">${emo}</div>`
-    + `<h3>${esc(f.titulo)}</h3>`
-    + (full && f.mensaje ? `<p class="fiestaMsg">${esc(f.mensaje)}</p>` : "")
+    + `<h3 data-fz-t="${esc(id)}">${esc(titleShown)}</h3>`
+    + needTr
+    + (full && f.mensaje ? `<p class="fiestaMsg" data-fz-m="${esc(id)}">${esc(msgShown)}</p>` : "")
     + `<div class="btnRow col">`
-    + (!full && f.mensaje ? `<button class="btn btnNavy" data-action="fiesta-leer" data-id="${esc(f.id)}">📖 ${esc(t("fiestaReadMore"))}</button>` : "")
-    + (full && f.oracion_hogar ? `<button class="btn btnGold bigBtn" data-action="fiesta-oracion" data-id="${esc(f.id)}">🙏 ${esc(t("fiestaHomePrayer"))}</button>` : "")
-    + (full ? `<button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">${esc(t("listen"))}</button>` : "")
-    + `<button class="btn btnGhost light" data-action="fiesta-dismiss" data-id="${esc(f.id)}">✕ ${esc(t("fiestaCloseContinue"))}</button>`
-    + (full ? translateHTML(((f.titulo || "") + "\n" + (f.mensaje || ""))) : translateHTML(f.titulo || ""))
+    + (!full && f.mensaje ? `<button class="btn btnNavy" data-action="fiesta-leer" data-id="${esc(id)}">📖 Keep reading</button>` : "")
+    + (full && f.oracion_hogar ? `<button class="btn btnGold bigBtn" data-action="fiesta-oracion" data-id="${esc(id)}">🙏 Prayer to pray at home</button>` : "")
+    + (full ? `<button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(id)}">🔊 Listen</button>` : "")
+    + `<button class="btn btnGhost light" data-action="fiesta-dismiss" data-id="${esc(id)}">✕ Close · Continue to the app</button>`
+    + toggleBtn + otherBtn
     + `</div></div></div>`;
 }function cartaPastoralHTML(c){
   const fmt = (iso) => { try { return new Date(iso + "T12:00:00").toLocaleDateString(localeOf(), { day:"numeric", month:"short" }); } catch(e){ return iso; } };
@@ -1045,14 +1100,25 @@ function fiestaEntryHTML(f){
     + `</section>`;
 }
 function fiestaModalHTML(f){
+  const id = String(f.id || "");
+  const showEs = state._fiestaEsId === id;
+  const tEn = fiestaEnGet(f.titulo);
+  const oEn = fiestaEnGet(f.oracion_hogar);
+  const titleShown = showEs ? f.titulo : (tEn || f.titulo);
+  const orShown = showEs ? f.oracion_hogar : (oEn || f.oracion_hogar);
+  const L = getLang();
+  const otherBtn = (L !== "es" && L !== "en") ? translateHTML(((f.titulo || "") + "\n" + (f.oracion_hogar || ""))) : "";
+  const toggleBtn = showEs
+    ? `<button class="btn btnGhost" data-action="fiesta-toggle-es" data-id="${esc(id)}">🇺🇸 See in English</button>`
+    : `<button class="btn btnGhost light" data-action="fiesta-toggle-es" data-id="${esc(id)}">👁 Ver original (ES)</button>`;
   return `<div class="fiestaOverlay" data-action="fiesta-cerrar">`
-    + `<div class="fiestaModal theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(f.titulo)}">`
-    + `<h3>🙏 ${esc(t("fiestaHomePrayer"))}</h3>`
-    + `<p class="small">${esc(f.titulo)}</p>`
-    + `<p class="homePrayer">${esc(f.oracion_hogar)}</p>`
-    + `<div class="btnRow"><button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(f.id)}">${esc(t("listen"))}</button>`
-    + `<button class="btn btnGold" data-action="fiesta-cerrar">${esc(t("close"))}</button></div>`
-    + `<div class="btnRow">${translateHTML(((f.titulo || "") + "\n" + (f.oracion_hogar || "")))}</div>`
+    + `<div class="fiestaModal theme-${fiestaThemeOf(f)}" role="dialog" aria-label="${esc(titleShown)}">`
+    + `<h3>🙏 Prayer to pray at home</h3>`
+    + `<p class="small" data-fz-t="${esc(id)}">${esc(titleShown)}</p>`
+    + `<p class="homePrayer" data-fz-o="${esc(id)}">${esc(orShown)}</p>`
+    + `<div class="btnRow"><button class="btn btnNavy" data-action="fiesta-escuchar" data-id="${esc(id)}">🔊 Listen</button>`
+    + `<button class="btn btnGold" data-action="fiesta-cerrar">Close</button></div>`
+    + `<div class="btnRow">${toggleBtn}${otherBtn}</div>`
     + `</div></div>`;
 }
 function renderHome(){
@@ -1316,6 +1382,13 @@ function renderHome(){
   const rest = cards.filter(c=>c.id!=="hero"&&c.id!=="today"&&c.id!=="padre"&&c.id!=="inspire");
   rest.sort((a,b2)=>(rank[a.id]??99)-(rank[b2.id]??99));
   $("#view-home").innerHTML = welcomeHtml + (heroCard?heroCard.html:"") + (todayCard?todayCard.html:"") + confessCard + prayCard + visitCard + rest.map(c=>c.html).join("") + cartasProg.map(c=>c.html).join("") + (padreCard?padreCard.html:"") + (inspireCard?inspireCard.html:"") + fiestaEntry + fiestaModal;
+  // La fiesta abre en inglés: pedir la traducción en segundo plano y
+  // reemplazar el título/mensaje en cuanto llegue (sin recargar).
+  try{
+    const fz = PastoralPub.activeFiesta();
+    if(fz) fiestaEnsureEn(fz);
+    if(state._fiestaOpen){ const fo = PastoralPub.get(state._fiestaOpen); if(fo) fiestaEnsureEn(fo); }
+  }catch{}
 }
 
 // ---------- LECTURAS ----------
@@ -3224,11 +3297,34 @@ document.addEventListener("click", e=>{
     if(Sync.online){ if(!Sync.isAdmin || !id) { renderMore(); return; } srvOp(Sync.del(10, id), renderMore); return; }
     renderMore();
   }
-  else if(a==="fiesta-dismiss"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; const id = el.dataset.id; try{ if(id) sessionStorage.setItem("pastoral.fiesta.seen." + id, "1"); }catch(e2){} if(state._fiestaOpen === id) state._fiestaOpen = null; state._fiestaFull = null; renderHome(); }
+  else if(a==="fiesta-dismiss"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; const id = el.dataset.id; try{ if(id) sessionStorage.setItem("pastoral.fiesta.seen." + id, "1"); }catch(e2){} if(state._fiestaOpen === id) state._fiestaOpen = null; state._fiestaFull = null; state._fiestaEsId = null; renderHome(); }
   else if(a==="fiesta-leer"){ state._fiestaFull = el.dataset.id; renderHome(); }
   else if(a==="fiesta-oracion"){ state._fiestaOpen = el.dataset.id; renderHome(); }
   else if(a==="fiesta-cerrar"){ if(el.classList.contains("fiestaOverlay") && e.target.closest(".fiestaModal")) return; state._fiestaOpen = null; renderHome(); }
-  else if(a==="fiesta-escuchar"){ const fp = PastoralPub.get(el.dataset.id); if(fp && (fp.oracion_hogar || fp.mensaje)) speak(((fp.titulo ? fp.titulo + ". " : "") + (fp.oracion_hogar || fp.mensaje))); }
+  else if(a==="fiesta-toggle-es"){ const id = String(el.dataset.id || ""); state._fiestaEsId = (state._fiestaEsId === id) ? null : id; renderHome(); }
+  else if(a==="fiesta-escuchar"){
+    const fp = PastoralPub.get(el.dataset.id); if(!fp) return;
+    const id = String(fp.id || "");
+    const showEs = state._fiestaEsId === id;
+    // Si el aviso se muestra en inglés, se escucha en inglés (voz en-US);
+    // si se pidió el original, se escucha en español.
+    if(!showEs){
+      const tEn = fiestaEnGet(fp.titulo), mEn = fiestaEnGet(fp.mensaje), oEn = fiestaEnGet(fp.oracion_hogar);
+      const txt = ((tEn || fp.titulo) ? (tEn || fp.titulo) + ". " : "") + (oEn || mEn || fp.oracion_hogar || fp.mensaje || "");
+      if(oEn || tEn || mEn){
+        try{
+          stopSpeak();
+          const u = new SpeechSynthesisUtterance(txt);
+          u.lang = "en-US"; u.rate = 0.95;
+          try{ const vs = speechSynthesis.getVoices().find(v=>v.lang && v.lang.toLowerCase().startsWith("en")); if(vs) u.voice = vs; }catch(e){}
+          u.onend = () => { state.speaking = false; }; u.onerror = () => { state.speaking = false; };
+          speechSynthesis.speak(u); state.speaking = true;
+        }catch{}
+        return;
+      }
+    }
+    if(fp && (fp.oracion_hogar || fp.mensaje)) speak(((fp.titulo ? fp.titulo + ". " : "") + (fp.oracion_hogar || fp.mensaje)));
+  }
   else if(a==="bell"){ stopSpeak(); state.tab="more"; render(); setTimeout(()=>$("#sec-pastoral")?.scrollIntoView({behavior:"smooth"}),80); store.set("msgs.unread", false); renderTop(); }
 });
 
