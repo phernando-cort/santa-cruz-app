@@ -13,6 +13,7 @@ import { CONFESION_EXAMS } from "./confesion.js";
 import { ADVIENTO_GUIDE, REFLEX_FAMILIA, FAMILIA_ADVIENTO } from "./pastoral.js";
 import { PastoralPub } from "./pastoral-pub.js";
 import { Visitas } from "./visitas.js";
+import { MINISTRY_SCHED, MINISTRY_SCHED_SLOTS, MINISTRY_SCHED_WEEKENDS } from "./ministry-schedule.js";
 
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
@@ -140,6 +141,7 @@ const state = {
   calView: "mes", calCursor: startMonth(new Date()), calSel: toISO(new Date()), calFilter: "Todas",
   ministry: store.get("ministry", null) || JSON.parse(JSON.stringify(MINISTRY_SEED)),
   ministryMass: "10:30 AM",
+  ministryWeekend: "",
   admin: store.get("admin.auth", false),
   editors: store.get("admin.editors", []),
   _admMsg: "",
@@ -984,6 +986,71 @@ function ministryForTime(t){
   const srv = (Sync.online && Sync.ministrySrv && Sync.ministrySrv[cand]) || {};
   return { mass:cand, roles:{ ...(state.ministry[cand]||{}), ...srv } };
 }
+// ---------- Programa de ministros por Misa (Excel de la oficina) ----------
+// MINISTRY_SCHED: { "2026-12-05": { sat530:{L,E,U}, sun0700:{...}, ... }, ... }
+// L = Lectores, E = Ministros de la Eucaristía, U = Ujieres. Nombres tal cual.
+function schedWeekendKey(iso){
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/); if(!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  if(d.getDay() === 6) return iso;
+  if(d.getDay() === 0){ d.setDate(d.getDate() - 1); return toISO(d); }
+  return null;
+}
+function schedSlotFor(t, pl, iso){
+  if(!/holy cross/i.test(String(pl || ""))) return null;
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/); if(!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  const hm = String(t || "").slice(0, 5);
+  if(d.getDay() === 6 && hm === "17:30") return "sat530";
+  if(d.getDay() === 0){
+    if(hm === "07:00") return "sun0700";
+    if(hm === "08:30") return "sun0830";
+    if(hm === "10:30") return "sun1030";
+    if(hm === "12:30") return "sun1230";
+    if(hm === "18:00") return "sun1800";
+  }
+  return null;
+}
+function schedForMass(iso, t, pl){
+  const wk = schedWeekendKey(iso), slot = schedSlotFor(t, pl, iso);
+  if(!wk || !slot) return null;
+  const w = MINISTRY_SCHED[wk];
+  if(!w || !w[slot]) return null;
+  return w[slot];
+}
+function schedWeekendLabel(wk){
+  try{
+    const p = String(wk).split("-").map(Number);
+    const sat = new Date(p[0], p[1] - 1, p[2]), sun = new Date(p[0], p[1] - 1, p[2] + 1);
+    const f = (d) => d.toLocaleDateString(localeOf(), { day: "numeric", month: "short" });
+    return f(sat) + " – " + sun.toLocaleDateString(localeOf(), { day: "numeric", month: "short", year: "numeric" });
+  }catch{ return wk; }
+}
+function schedCurrentWeekend(){
+  try{
+    const now = new Date();
+    for(let k = 0; k < 10; k++){
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k);
+      if(d.getDay() === 6 || d.getDay() === 0){
+        const wk = schedWeekendKey(toISO(d));
+        if(wk && MINISTRY_SCHED[wk]) return wk;
+      }
+    }
+    const today = toISO(now);
+    if(today < MINISTRY_SCHED_WEEKENDS[0]) return MINISTRY_SCHED_WEEKENDS[0];
+  }catch{}
+  return MINISTRY_SCHED_WEEKENDS[MINISTRY_SCHED_WEEKENDS.length - 1];
+}
+function schedWeekendHTML(wk){
+  const w = MINISTRY_SCHED[wk];
+  if(!w) return `<p class="small">${esc(t("schedNoData"))}</p>`;
+  const line = (names, lk, em) => `<div class="small">${em} <b>${esc(t(lk))}:</b> ${(names && names.length) ? esc(names.join(" · ")) : "—"}</div>`;
+  return MINISTRY_SCHED_SLOTS.map(s => {
+    const e = w[s.id] || { L: [], E: [], U: [] };
+    return `<div class="massToday"><div class="massPlace">⏰ ${esc(dayName(s.day))} ${esc(s.time)}</div>`
+      + line(e.L, "schedLectors", "📖") + line(e.E, "schedEuch", "🍷") + line(e.U, "schedUshers", "🚪") + `</div>`;
+  }).join("");
+}
 // ---------- Horario completo + agenda semanal (Inicio) ----------
 // Hero: horario agrupado — Misas de domingo (vigilia + domingo) y entre semana.
 function massFullHTML(p){
@@ -1213,14 +1280,21 @@ function renderHome(){
       const spec = gEvT.find(e=>e && e.date===tIso && isSpecialMass(e.t) && String(e.s||"").slice(11,16)===String(mm.t||"").slice(0,5));
       const sumTail = spec ? `✝ ${esc(String(spec.t||"").slice(0,90))}` : `🕯️ ${nInt||t("noIntentShort")}`;
       const mins = ministryForTime(mm.t);
+      // Programa de la oficina para esta Misa (lectores, eucaristía, ujieres del fin de semana)
+      const sch = schedForMass(tIso, mm.t, mm.pl);
+      const schHtml = sch ? [["L","schedLectors","📖"],["E","schedEuch","🍷"],["U","schedUshers","🚪"]]
+        .map(([k, lk, em]) => (sch[k] && sch[k].length) ? `${em} ${esc(t(lk))}: <b>${esc(sch[k].join(" · "))}</b>` : "").filter(Boolean).join("<br>") : "";
       const cel = String(mm.ce||"").split("·").map(s=>celebFull(s)).filter(Boolean).join(" · ");
       const ints = (mm.int||[]).map(x=>`<div class="intentLine">• ${esc(x)}</div>`).join("");
-      const minList = mins ? ["Sacerdote","Diácono","Encargado/a de Misa","Lectores","Coro"]
+      // Si hay programa de la oficina, sus Lectores mandan (el fijo suele decir "Por asignar").
+      const staticRoles = (sch && sch.L && sch.L.length) ? ["Sacerdote","Diácono","Encargado/a de Misa","Coro"] : ["Sacerdote","Diácono","Encargado/a de Misa","Lectores","Coro"];
+      const minList = mins ? staticRoles
         .map(r=>mins.roles[r]&&mins.roles[r]!=="Por asignar"?`${esc(roleLoc(r))}: <b>${esc(mins.roles[r])}</b>`:"").filter(Boolean).join(" · ") : "";
       return `<details class="massToday"><summary>⏰ <b>${esc(mm.t||"")}</b> · ⛪ ${esc(mm.pl||parish().name)} · ${sumTail}</summary>
         ${cel?`<div class="small">🙏 <b>${esc(t("celebrantIs"))}:</b> ${esc(cel)}${mm.de?` · ${esc(t("deaconShort"))} ${esc(mm.de)}`:""}</div>`:""}
         ${ints?`<div style="margin-top:4px">${ints}</div>`:""}
-        ${mins&&minList?`<div class="small" style="margin-top:4px">🙌 <b>${esc(t("ministersL"))}:</b> ${minList}</div>`:""}</details>`;
+        ${mins&&minList?`<div class="small" style="margin-top:4px">🙌 <b>${esc(t("ministersL"))}:</b> ${minList}</div>`:""}
+        ${schHtml?`<div class="small" style="margin-top:4px">${schHtml}</div>`:""}</details>`;
     }).join("") : `<p class="small">${esc(genSched)}</p>`;
     // (Celebraciones especiales eliminadas: ya viven en "Esta semana" de arriba.)
     // — 4 · Santo del día (bio completa, era junto al nombre) —
@@ -2282,6 +2356,7 @@ function renderCommunity(){
   const massOpts = Object.keys(state.ministry);
   if(!massOpts.includes(state.ministryMass)) state.ministryMass = massOpts[0];
   const mm = { ...(state.ministry[state.ministryMass] || {}), ...((Sync.online && Sync.ministrySrv[state.ministryMass]) || {}) };
+  if(!MINISTRY_SCHED[state.ministryWeekend]) state.ministryWeekend = schedCurrentWeekend();
   const acc = myAccount();
   $("#view-community").innerHTML = `
     <h2 class="serif" style="margin:4px 0">${t("communityTitle")}</h2>
@@ -2315,6 +2390,11 @@ function renderCommunity(){
       <table class="minTable">${MINISTRY_ROLES.map(r=>`<tr><td>${esc(roleLoc(r))}</td><td>${ED?`<input data-minrole="${esc(r)}" value="${esc(mm[r]||"")}" placeholder="${esc(t("unassigned"))}">`:`<span>${esc(minVal(mm[r])||"—")}</span>`}</td></tr>`).join("")}</table>
       ${ED?`<div class="btnRow"><button class="btn btnGold" data-action="ministry-save">${t("saveProgram")}</button></div>
       <p class="small">${t("savedLocal")}</p>`:lockNote()}
+    </section>
+    <section class="card" id="sec-programa"><h3>${t("schedProgT")}</h3><p class="sub">${t("schedProgSub")}</p>
+      <label>${t("schedWeekendL")}</label>
+      <select id="minWeekend">${MINISTRY_SCHED_WEEKENDS.map(w=>`<option value="${w}" ${state.ministryWeekend===w?"selected":""}>${esc(schedWeekendLabel(w))}</option>`).join("")}</select>
+      <div style="margin-top:8px">${schedWeekendHTML(state.ministryWeekend)}</div>
     </section>
 
     <section class="card" id="sec-medios"><h3>${t("mediaTitle")}</h3><p class="sub">${t("mediaSub")}</p>
@@ -2385,6 +2465,7 @@ function renderCommunity(){
   const dq = $("#dirQ");
   dq?.addEventListener("input", e=>{ state.dirQ = e.target.value; const pos=e.target.selectionStart; renderCommunity(); const n=$("#dirQ"); n?.focus(); n?.setSelectionRange(pos,pos); });
   $("#dirGroupSel")?.addEventListener("change", e=>{ state.dirGroup = e.target.value; renderCommunity(); });
+  $("#minWeekend")?.addEventListener("change", e=>{ state.ministryWeekend = e.target.value; renderCommunity(); });
 }
 
 function appPublicUrl(){
