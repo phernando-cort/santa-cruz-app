@@ -1,7 +1,7 @@
-// Santa Cruz App — Service worker PWA (funciona sin internet).
+// Santa Cruz App — Service Worker PWA (funciona sin internet).
 // Este archivo va en la RAÍZ del repo (al lado de index.html), NO dentro de src/.
-// En cada nueva versión publicada, subir V a sc-v6, sc-v7...
-const V = "sc-v-qr1";
+// En cada nueva versión publicada, subir V a sc-v2, sc-v3...
+const V = "sc-v5";
 const CACHE = "santacruz-" + V;
 const CORE = [
   "./",
@@ -34,10 +34,8 @@ const CORE = [
   "src/missal.js",
   "src/confesion.js",
   "src/pastoral.js",
-  "src/pastoral-pub.js",
-  "src/visitas.js",
-  "src/estudio.html",
   "src/parish-schedule.js",
+  "src/ministry-schedule.js",
   "src/data.js",
   "src/calendario-extra.js"
 ];
@@ -56,7 +54,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE && (k.indexOf("santacruz-") === 0 || k.indexOf("sc-") === 0)).map((k) => caches.delete(k))))
+      .then((ks) => Promise.all(ks.filter((k) => k.indexOf("santacruz-") === 0 && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
       .catch(() => {})
   );
@@ -64,34 +62,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
-  // Noticias en vivo: las APIs externas van directo a la red, sin caché.
-  const host = url.hostname || "";
-  if (host === "api.rss2json.com" || host === "api.allorigins.win") {
-    e.respondWith(fetch(e.request));
-    return;
-  }
   if (url.origin !== self.location.origin) return; // Supabase/Google: siempre por red
-  // Network-First para la carcasa de la app: los feligreses ven las mejoras al instante.
-  const key = url.pathname;
-  const fresh = key === "/" || key.endsWith("/index.html") || key.endsWith("src/app.js") || key.endsWith("src/styles.css");
-  if (fresh) {
-    e.respondWith(
-      fetch(e.request, { cache: "no-store" }).then((r) => {
-        if (r && r.ok) {
-          const copy = r.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
-        }
-        return r;
-      }).catch(() => {
-        return caches.match(e.request).then((hit) => {
-          if (hit) return hit;
-          if (e.request.mode === "navigate") return caches.match("index.html");
-          throw new Error("offline");
-        });
-      })
-    );
-    return;
-  }
   e.respondWith(
     caches.match(e.request).then((hit) => {
       if (hit) return hit;
