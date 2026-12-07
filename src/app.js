@@ -20,6 +20,8 @@ const $$ = (s, r=document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // Búsqueda sin acentos: "maria" encuentra "María" (teclados de celular).
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+// Correo de la parroquia: aquí llegan las solicitudes y aprobaciones por correo.
+const PARISH_MAIL = "holycross.admoffice@gmail.com";
 const store = {
   get(k, f){ try{ const v = localStorage.getItem(k); return v==null? f : JSON.parse(v);}catch{ return f; } },
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
@@ -269,7 +271,7 @@ function renderGate(){
   const ov = $("#gateOverlay");
   if(!ov) return;
   if((sessionOk() || state.visitor) && !state.pendingInvite && !state._forceGate){ ov.hidden = true; ov.innerHTML = ""; delete ov.dataset.m; state._forceGate = false; return; }
-  if(!["invite","login","admin"].includes(state.gateMode)) state.gateMode = "invite";
+  if(!["invite","login","admin","request"].includes(state.gateMode)) state.gateMode = "invite";
   if(!ov.hidden && ov.dataset.m === state._gateMsg && ov.dataset.l === state.lang && ov.dataset.g === state.gateMode) return;
   ov.hidden = false;
   ov.dataset.m = state._gateMsg; ov.dataset.l = state.lang; ov.dataset.g = state.gateMode;
@@ -283,6 +285,7 @@ function renderGate(){
       <div class="chipRow" style="margin-bottom:4px">
         <button class="fchip ${m==="invite"?"active":""}" data-action="gate-mode" data-m="invite">${t("gateHasInvite")}</button>
         <button class="fchip ${m==="login"?"active":""}" data-action="gate-mode" data-m="login">${t("gateHasAccount")}</button>
+        <button class="fchip ${m==="request"?"active":""}" data-action="gate-mode" data-m="request">${t("accessT")}</button>
       </div>
       ${m==="invite" ? `
       ${state.pendingInvite?`<div class="notice">✅ ${esc(t("invPrefilled"))}</div>`:""}
@@ -309,6 +312,14 @@ function renderGate(){
       <input id="gateAdmPw" type="password" autocomplete="off" placeholder="${esc(t("gateAdminPh"))}">
       <p class="small">${t("gateAdminHint")}</p>
       <div class="btnRow" style="margin-top:12px"><button class="btn btnNavy" data-action="gate-admin" style="flex:1">${t("adminLogin")}</button></div>` : ""}
+      ${m==="request" ? `
+      <p class="gateSub">${t("accessSub")}</p>
+      <label><b>1.</b> ${t("yourName")}</label>
+      <input id="gateName" value="${esc(state.userName)}" placeholder="${esc(t("namePh"))}" autocomplete="name">
+      <label><b>2.</b> ${t("accessContactL")}</label>
+      <input id="gateContact" placeholder="${esc(t("accessContactPh"))}" autocomplete="email">
+      <p class="small">👁️ ${esc(t("sharedNote"))}</p>
+      <div class="btnRow" style="margin-top:12px"><button class="btn btnGold" data-action="access-request" style="flex:1">${t("accessSend")}</button></div>` : ""}
       <div class="btnRow"><button class="btn btnGhost" data-action="gate-mode" data-m="${m==="admin"?"invite":"admin"}">${m==="admin"?t("gateHasInvite"):t("gateIAmAdmin")}</button></div>
       ${(state.visitor && !sessionOk()) ? `<div class="btnRow"><button class="btn btnGhost" data-action="gate-back" style="flex:1">← ${esc(t("close"))}</button></div>` : ""}
       <div class="gateLangs">${LANGS.map(l => `<button class="fchip ${state.lang === l.id ? "active" : ""}" data-action="lang-set" data-l="${l.id}">${esc(l.native)}</button>`).join("")}</div>
@@ -340,7 +351,7 @@ function renderVisitorBar(){ try{
     h.insertAdjacentElement("afterend", b);
   }
   b.hidden = !show;
-  if(show) b.innerHTML = `👀 ${esc(t("visitorBar"))} <button class="btn btnGhost" data-action="visitor-code" style="margin-left:8px;padding:2px 10px;font-size:13px">${esc(t("visitorHasCode"))}</button>`;
+  if(show) b.innerHTML = `👀 ${esc(t("visitorBar"))} <button class="btn btnGhost" data-action="visitor-code" style="margin-left:8px;padding:2px 10px;font-size:13px">${esc(t("visitorHasCode"))}</button> <button class="btn btnGhost" data-action="visitor-request" style="margin-left:4px;padding:2px 10px;font-size:13px">${esc(t("accessT"))}</button>`;
 }catch{} }
 function mix(srv, local, seeds){ const seen = new Set(), out = []; for(const r of [...srv, ...local, ...seeds]){ if(!r || !r.id || seen.has(r.id)) continue; seen.add(r.id); out.push(r); } return out; }
 function streamEff(){ return (Sync.online && Sync.stream && Sync.stream.yt) ? Sync.stream : state.stream; }
@@ -2292,6 +2303,14 @@ function givingHTML(){
   return h;
 }
 const TURNOS = ["f1","f2","f3","f4","f5","pv","otro"];
+// Fila de solicitud de acceso en Equipo pastoral: aprobar (solo oficina) o descartar.
+// Al aprobar se crea la cuenta + código y se ofrecen los botones Correo/SMS/Copiar.
+function accessRowHTML(m){
+  if(!m || m.kind !== "access") return "";
+  const c = state._codes["req:" + m.id];
+  if(c) return `<div class="notice">🔑 <b>${esc(c.code)}</b> · ${esc(c.name)}<div class="btnRow"><button class="btn btnGhost" data-action="acc-mail" data-id="req:${esc(m.id)}">✉️</button><button class="btn btnGhost" data-action="acc-sms" data-id="req:${esc(m.id)}">SMS</button><button class="btn btnGhost" data-action="acc-copy" data-id="req:${esc(m.id)}">⧉</button><button class="btn btnGhost" data-action="access-discard" data-id="${esc(m.id)}">${t("discardBtn")}</button></div></div>`;
+  return `<div class="btnRow">${isFullAdmin() ? `<button class="btn btnNavy" data-action="access-approve" data-id="${esc(m.id)}">✅ ${esc(t("accessApprove"))}</button>` : `<span class="small">${esc(t("accessNeedsAdmin"))}</span>`}<button class="btn btnGhost" data-action="access-discard" data-id="${esc(m.id)}">${t("discardBtn")}</button></div>`;
+}
 function pastoralHTML(){
   const ED = canEdit();
   const F = state._pastoralForm;
@@ -2344,7 +2363,8 @@ function pastoralHTML(){
       ${team.length?team.map(m=>`<div class="eventRow"><div style="flex:1">${m.pub==="intent"?`<span class="tag gold">${esc(t("reviewBadge"))}</span> `:""}<b>${esc(m.title||"—")}</b> <span class="tag">${esc(m.channel||"")}</span>
         <div class="small">${esc(m.from||"")} · ${esc(m.time||"")}</div>
         <div class="small" style="white-space:pre-line">${esc(m.body||"")}</div>
-        ${m.pub==="intent"?`<div class="btnRow"><button class="btn btnNavy" data-action="intent-publish" data-id="${esc(m.id)}">${t("publish")}</button><button class="btn btnGhost" data-action="intent-discard" data-id="${esc(m.id)}">${t("discardBtn")}</button></div>`:""}</div>
+        ${m.pub==="intent"?`<div class="btnRow"><button class="btn btnNavy" data-action="intent-publish" data-id="${esc(m.id)}">${t("publish")}</button><button class="btn btnGhost" data-action="intent-discard" data-id="${esc(m.id)}">${t("discardBtn")}</button><button class="btn btnGhost" data-action="intent-mail" data-id="${esc(m.id)}">✉️ ${esc(t("accessMailBtn"))}</button></div>`:""}
+        ${accessRowHTML(m)}</div>
         <button class="btn btnGhost" data-action="pastoral-del" data-id="${esc(m.id)}">${t("delete")}</button></div>`).join(""):`<p class="small">${t("teamEmpty")}</p>`}`:""}
   </section>`;
 }
@@ -3028,6 +3048,7 @@ document.addEventListener("click", e=>{
   else if(a==="admin-logout"){ Sync.logout(); state.admin=false; store.set("admin.auth", false); state._admMsg=""; renderMore(); }
   else if(a==="gate-mode"){ state.gateMode = el.dataset.m || "invite"; state._gateMsg = ""; renderGate(); }
   else if(a==="visitor-code"){ state._forceGate = true; state._gateMsg = ""; renderGate(); }
+  else if(a==="visitor-request"){ state._forceGate = true; state.gateMode = "request"; state._gateMsg = ""; renderGate(); }
   else if(a==="translate-inline"){
     const k = el.dataset.k, tl = el.dataset.tl || getLang();
     const src = TR_SRC[k] || "";
@@ -3253,6 +3274,42 @@ document.addEventListener("click", e=>{
   else if(a==="intent-discard"){ if(!canEdit()) return; const id=el.dataset.id;
     if(Sync.online){ srvOp(Sync.del(2, id), renderMore); }
     state.pastoralExtra=state.pastoralExtra.filter(r=>r.id!==id); store.set("pastoral.extra", state.pastoralExtra); renderMore(); }
+  else if(a==="intent-mail"){ if(!canEdit()) return; const m=pastoralAll().find(x=>x.id===el.dataset.id); if(!m) return;
+    const subj=t("intentMailSubj").replace("{parish}", parish().name);
+    const body=(m.title||"")+"\n"+(m.from||"")+" · "+(m.time||"")+"\n\n"+(m.body||"");
+    window.open("mailto:"+PARISH_MAIL+"?subject="+encodeURIComponent(subj)+"&body="+encodeURIComponent(body), "_self"); }
+  else if(a==="access-request"){
+    // Solicitud de acceso: la app junta nombre + correo/teléfono y la deja en
+    // Equipo pastoral (la "fuente" de donde la oficina toma la información).
+    // coll 2 acepta envíos de cualquiera: no pasa por srvOp (que pide código).
+    const n=val("#gateName"), c=val("#gateContact");
+    if(!n||!c){ state._gateMsg=t("gateNeedAll"); renderGate(); return; }
+    if(Sync.online && Sync.coll("users").some(u=>String(u.name||"").toLowerCase()===n.toLowerCase())){ state._gateMsg=t("accessDup"); renderGate(); return; }
+    const dstr=new Date().toLocaleString(localeOf(),{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+    const rec={id:"ar"+Date.now(), from:n.slice(0,40), time:dstr, channel:t("accessTag"), kind:"access", to:"admin",
+      title:("🔑 "+t("accessTag")+" · "+n).slice(0,120), body:c.slice(0,500), contact:c.slice(0,80), name:n.slice(0,80), priv:"solicitud"};
+    const done=()=>{ state._gateMsg=t("accessSent"); state.gateMode="invite"; renderGate(); };
+    if(Sync.online){ el.disabled=true; Sync.push(2, rec).then(done).catch(()=>{ el.disabled=false; state._gateMsg=t("srvFail"); renderGate(); }); return; }
+    state.pastoralExtra.unshift({...rec, mine:true}); store.set("pastoral.extra", state.pastoralExtra); done(); }
+  else if(a==="access-approve"){
+    // Solo la oficina: crea la cuenta + código automáticamente y lo muestra
+    // con botones Correo/SMS/Copiar para enviárselo a la persona.
+    if(!isFullAdmin()){ state._pastoralSent=t("accessNeedsAdmin"); renderMore(); return; }
+    const m=pastoralAll().find(x=>x.id===el.dataset.id); if(!m||m.kind!=="access") return;
+    if(!Sync.online){ state._pastoralSent=t("gateWaitNet"); renderMore(); return; }
+    if(Sync.coll("users").some(u=>String(u.name||"").toLowerCase()===String(m.name||"").toLowerCase())){ state._pastoralSent=t("accessDup"); renderMore(); return; }
+    (async()=>{ el.disabled=true;
+      try{
+        const id="u"+Date.now(), code=newCode(), codeH=await sha256hex(code);
+        await Sync.account({op:"create", id, name:String(m.name||""), contact:String(m.contact||""), role:"member", codeH});
+        state._codes["req:"+m.id]={name:String(m.name||""), contact:String(m.contact||""), code};
+        state._pastoralSent=t("accessApproved");
+      }catch(err){ state._pastoralSent=String((err&&err.message)||err); }
+      el.disabled=false; renderMore(); })(); }
+  else if(a==="access-discard"){ if(!canEdit()) return; const id=el.dataset.id;
+    if(Sync.online){ srvOp(Sync.del(2, id), renderMore); }
+    state.pastoralExtra=state.pastoralExtra.filter(r=>r.id!==id); store.set("pastoral.extra", state.pastoralExtra);
+    delete state._codes["req:"+id]; renderMore(); }
   else if(a==="home-prayer-add"){ const nms=val("#hpNames"); if(!nms) return;
     const dstr = new Date().toLocaleString(localeOf(),{day:"numeric",month:"short"});
     const k=$("#hpKind")?.value||"enfermos";
