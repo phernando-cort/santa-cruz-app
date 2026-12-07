@@ -1417,8 +1417,9 @@ function renderHome(){
   if(state.modules.bulletin!==false){ const bl = state.bulletinLive||{...BULLETIN_FALLBACK, ts:0};
     cards.push({id:"bulletin", html:`
     <section class="card" id="sec-home-bulletin"><img class="artBanner" src="${ART.luminarias}" alt="Luminarias" loading="lazy"><h3>📄 ${t("bulLiveT")}</h3><p class="sub">${esc(bulletinLabel(bl))} · ${t("bulLiveSub")}</p>
-      <div class="btnRow">${bl.view?`<button class="btn btnNavy" data-action="ext" data-url="${esc(bl.view)}">${t("bulView")}</button>`:""}
-      ${bl.pdf?`<button class="btn btnGhost" data-action="ext" data-url="${esc(bl.pdf)}">${t("bulPdf")} 📕</button>`:""}</div>
+      <div class="btnRow"><button class="btn btnNavy" data-action="bulletin-read">📖 ${esc(t("read"))}</button>
+      ${bl.pdf?`<button class="btn btnGold" data-action="ext" data-url="${esc(bl.pdf)}">${esc(t("bulPdf"))} 📕</button>`:""}</div>
+      ${bulReadHTML()}
     </section>`}); }
   if(state.modules.giving!==false) cards.push({id:"giving", html:`
     <section class="card"><h3>💛 ${t("weekendOff")}</h3><p class="sub">${t("weekendOffSub")}</p>
@@ -2014,6 +2015,162 @@ async function loadBulletinLive(){
       nb = { ts: Date.now(), y:s.getFullYear(), mo:s.getMonth()+1, d1:s.getDate(), d2:e.getDate(), pdf:first, view:views[0]||"" }; }
     state.bulletinLive = nb; store.set("bulletin.live", nb); renderHome();
   }catch(e){}
+}
+// ---------- Lector del boletín dentro de la app (texto limpio + traducción) ----------
+// El botón «Descargar PDF» abre el PDF limpio; además «Leer» extrae el texto del
+// PDF (PDF.js) y lo muestra aquí mismo, traducido al idioma de la app (MyMemory,
+// igual que el resto de la app; el original siempre queda a un toque).
+let bulRead = { open:false, loading:false, trLoading:false, trErr:"", err:"", pages:[], page:0, trPages:{}, trLang:"", showEs:false, url:"" };
+let _pdfjsLib = null;
+async function bulPdfLib(){
+  if(_pdfjsLib) return _pdfjsLib;
+  const m = await import("https://esm.sh/pdfjs-dist@4.4.168/build/pdf.min.mjs");
+  try{ m.GlobalWorkerOptions.workerSrc = "https://esm.sh/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs"; }catch(e){}
+  _pdfjsLib = m; return m;
+}
+async function bulPdfBytes(url){
+  try{ if(typeof root!=="undefined"&&root.superFetch){ const b = await root.superFetch(url).then(r=>r.arrayBuffer()); if(b && b.byteLength > 1000) return b; } }catch(e){}
+  try{ const r = await fetch(url, { cache:"no-store" }); if(r&&r.ok){ const b = await r.arrayBuffer(); if(b.byteLength > 1000) return b; } }catch(e){}
+  try{ const r2 = await fetch("https://api.allorigins.win/raw?url="+encodeURIComponent(url)+"&_t="+Date.now(), { cache:"no-store" });
+    if(r2&&r2.ok){ const b = await r2.arrayBuffer(); if(b.byteLength > 1000) return b; } }catch(e){}
+  return null;
+}
+async function bulExtract(url){
+  const data = await bulPdfBytes(url);
+  if(!data) throw new Error("net");
+  const pdfjs = await bulPdfLib();
+  const doc = await pdfjs.getDocument({ data, useSystemFonts:true }).promise;
+  const pages = [];
+  const n = Math.min(doc.numPages || 0, 12);
+  for(let p = 1; p <= n; p++){
+    const pg = await doc.getPage(p);
+    const tc = await pg.getTextContent();
+    let tx = "", prevY = null;
+    for(const it of (tc.items || [])){
+      const s = String((it && it.str) || "");
+      if(!s.trim()) continue;
+      const y = (it.transform && typeof it.transform[5] === "number") ? it.transform[5] : null;
+      if(tx && (it.hasEOL || (y !== null && prevY !== null && Math.abs(y - prevY) > 2))) tx += "\n";
+      else if(tx && !/\s$/.test(tx)) tx += " ";
+      tx += s.trim(); prevY = y;
+    }
+    tx = tx.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").replace(/[\u0000-\u0008\u000B-\u001F]/g, "").trim();
+    if(tx) pages.push(tx);
+    try{ pg.cleanup(); }catch(e){}
+  }
+  try{ await doc.destroy(); }catch(e){}
+  return pages;
+}
+function bulTrKey(url, lang, idx){ return url + "|" + lang + "#" + idx; }
+function bulTrGetPage(url, lang, idx){ try{ const c = JSON.parse(localStorage.getItem("bulletin.tr.v1") || "{}"); const v = c[bulTrKey(url, lang, idx)]; return (typeof v === "string" && v) ? v : ""; }catch(e){ return ""; } }
+function bulTrSetPage(url, lang, idx, v){ try{ const c = JSON.parse(localStorage.getItem("bulletin.tr.v1") || "{}"); c[bulTrKey(url, lang, idx)] = v;
+  const ks = Object.keys(c); while(ks.length > 40) delete c[ks.shift()];
+  localStorage.setItem("bulletin.tr.v1", JSON.stringify(c)); }catch(e){} }
+// Si el usuario cambia el idioma con el lector abierto, se descarta la
+// traducción en memoria (la guardada por idioma queda en caché).
+function bulSyncLang(){
+  const L = getLang();
+  if(bulRead.trLang !== L){ bulRead.trLang = L; bulRead.trPages = {}; bulRead.showEs = false; bulRead.trErr = ""; }
+}
+// Si un fragmento falla, se deja el original: nunca se queda colgado.
+// El texto extraído trae un salto por línea visual: para traducir se
+// reagrupa en párrafos de ~450 caracteres (pocos pedidos, rápido).
+function bulTrChunksPage(text){
+  const flat = String(text).replace(/\s+/g, " ").trim();
+  const out = [];
+  let t = flat;
+  while(t.length > 450){ let k = t.lastIndexOf(" ", 450); if(k < 200) k = 450; out.push(t.slice(0, k)); t = t.slice(k).trim(); }
+  if(t) out.push(t);
+  return out.length ? out : [String(text)];
+}
+async function bulTranslatePage(url, lang, idx, text){
+  const parts = [];
+  const chs = bulTrChunksPage(text);
+  for(const ch of chs){
+    try{ parts.push(await myMemory(ch, "es|" + lang)); }
+    catch(e){ parts.push(ch); }
+  }
+  const txt = parts.join("\n");
+  bulTrSetPage(url, lang, idx, txt);
+  return txt;
+}
+function bulEnsureTrPage(){
+  bulSyncLang();
+  const L = getLang();
+  if(L === "es" || bulRead.showEs || !bulRead.open || !bulRead.pages.length) return;
+  const idx = bulRead.page, url = bulRead.url;
+  if(bulRead.trPages[idx] || bulRead.trLoading) return;
+  const cached = bulTrGetPage(url, L, idx);
+  if(cached){ bulRead.trPages[idx] = cached; try{ renderHome(); }catch(e){} return; }
+  bulRead.trLoading = true; try{ renderHome(); }catch(e){}
+  (async () => {
+    try{ const txt = await bulTranslatePage(url, L, idx, bulRead.pages[idx] || "");
+      if(bulRead.open && bulRead.url === url && getLang() === L){ bulRead.trPages[idx] = txt; bulRead.trErr = ""; }
+    }catch(e){ if(bulRead.open && bulRead.url === url){ bulRead.trPages[idx] = false; bulRead.trErr = String((e && e.message) || e).slice(0, 140); } }
+    bulRead.trLoading = false;
+    // Si el usuario cambió de página mientras traducía, arranca la actual.
+    try{ if(bulRead.open && bulRead.url === url){ renderHome(); bulEnsureTrPage(); } }catch(e){}
+  })();
+}
+function bulStartRead(){
+  const bl = state.bulletinLive || {};
+  const url = bl.pdf || "";
+  if(!url) return;
+  bulSyncLang();
+  if(bulRead.open && bulRead.url === url && (bulRead.pages.length || bulRead.loading)) { try{ renderHome(); }catch(e){} bulEnsureTrPage(); return; }
+  bulRead = { open:true, loading:true, trLoading:false, trErr:"", err:"", pages:[], page:0, trPages:{}, trLang:getLang(), showEs:false, url };
+  try{ renderHome(); }catch(e){}
+  setTimeout(()=>{ try{ const s = document.querySelector("#sec-home-bulletin"); if(s) s.scrollIntoView({ behavior:"smooth", block:"start" }); }catch(e){} }, 150);
+  (async () => {
+    try{
+      const pages = await bulExtract(url);
+      if(!pages.length) throw new Error("empty");
+      if(bulRead.url !== url) return;
+      bulRead.pages = pages; bulRead.page = 0; bulRead.loading = false;
+      try{ renderHome(); }catch(e){}
+      bulEnsureTrPage();
+    }catch(e){
+      if(bulRead.url !== url) return;
+      bulRead.loading = false; bulRead.err = "x";
+      try{ renderHome(); }catch(e){}
+    }
+  })();
+}
+function bulReadHTML(){
+  if(!bulRead.open) return "";
+  bulSyncLang();
+  const bl = state.bulletinLive || {};
+  const L = getLang();
+  let body = "";
+  if(bulRead.loading) body = `<p class="small">… ${esc(t("bulReading"))}</p>`;
+  else if(bulRead.err) body = `<div class="notice">${esc(t("bulReadErr"))}</div>`;
+  else{
+    const n = bulRead.pages.length, i = Math.min(Math.max(bulRead.page || 0, 0), Math.max(n - 1, 0));
+    const orig = bulRead.pages[i] || "";
+    let txt = orig, waiting = false;
+    if(L !== "es" && !bulRead.showEs){
+      const tr = bulRead.trPages[i];
+      if(typeof tr === "string" && tr) txt = tr;
+      else if(bulRead.trLoading) waiting = true;
+    }
+    // Mientras traduce se muestra el original: la persona ya puede ir leyendo.
+    body = (waiting ? `<p class="small">… ${esc(t("translating"))}</p>` : "")
+      + `<div class="prayerText" style="white-space:pre-line;max-height:50vh;overflow:auto">${esc(txt)}</div>`;
+    // Una página a la vez, con números (sin palabras: sirve en todo idioma).
+    if(n > 1) body += `<div class="btnRow" style="justify-content:space-between;align-items:center;margin-top:6px">`
+      + `<button class="btn btnGhost" data-action="bulletin-page" data-d="-1"${i === 0 ? " disabled" : ""}>‹</button>`
+      + `<span class="small">${i + 1}/${n}</span>`
+      + `<button class="btn btnGhost" data-action="bulletin-page" data-d="1"${i >= n - 1 ? " disabled" : ""}>›</button></div>`;
+  }
+  const hasTr = (typeof bulRead.trPages[bulRead.page] === "string" && bulRead.trPages[bulRead.page]);
+  return `<div class="ordSec" style="margin-top:8px">${body}
+    ${bulRead.trErr && !bulRead.trLoading ? `<p class="small">⚠️ ${esc(bulRead.trErr)}</p>` : ""}
+    <div class="btnRow" style="margin-top:8px">`
+    + (L !== "es" && !bulRead.loading && !bulRead.err
+      ? `<button class="btn btnGhost" data-action="bulletin-tr">${(!bulRead.showEs && hasTr) ? "👁 " + esc(t("showOriginal")) + " (ES)" : esc(t("translateBtn"))}</button>` : "")
+    + (bl.pdf ? `<button class="btn btnGhost" data-action="ext" data-url="${esc(bl.pdf)}">${esc(t("bulPdf"))} 📕</button>` : "")
+    + (bl.view ? `<button class="btn btnGhost" data-action="ext" data-url="${esc(bl.view)}">${esc(t("bulView"))}</button>` : "")
+    + `<button class="btn btnGhost" data-action="bulletin-read-close">${esc(t("close"))} ✕</button></div></div>`;
 }
 function renderCalendar(){
   if (!$("#view-calendar")) return; // el shell publicado puede no traer calendario
@@ -3002,6 +3159,11 @@ document.addEventListener("click", e=>{
       else if("Notification" in window) Notification.requestPermission().then(p=>{ if(p==="granted") done(); });
     }catch{}
   }
+  else if(a==="bulletin-read"){ bulStartRead(); }
+  else if(a==="bulletin-read-close"){ bulRead.open = false; renderHome(); }
+  else if(a==="bulletin-tr"){ bulRead.showEs = !bulRead.showEs; if(!bulRead.showEs) bulEnsureTrPage(); renderHome(); }
+  else if(a==="bulletin-page"){ const d = +el.dataset.d || 0, n = bulRead.pages.length;
+    bulRead.page = Math.min(Math.max((bulRead.page || 0) + d, 0), Math.max(n - 1, 0)); bulEnsureTrPage(); renderHome(); }
   else if(a==="bulletin-open"){ state.bulletinOpen = el.dataset.id; renderMore(); }
   else if(a==="bulletin-back"){ state.bulletinOpen = null; renderMore(); }
   else if(a==="bulletin-add"){ if(!canEdit()) return; const t2=val("#bulTitle"), x=val("#bulBody");
