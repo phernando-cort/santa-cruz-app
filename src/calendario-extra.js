@@ -21,10 +21,11 @@ export const DATED_SEEDS = [
 ];
 
 // Boletín vigente (respaldo si no hay internet; el vivo se descarga de la página parroquial).
+// Último publicado al 2026-12-07: 1er domingo de Adviento, 29 nov – 5 dic 2026.
 export const BULLETIN_FALLBACK = {
-  y: 2026, mo: 11, d1: 1, d2: 7,
-  pdf: "https://irp.cdn-website.com/ba39fac3/files/uploaded/hccc_santa-cruz-catholic-church_bulletin_2026_11_01-07.pdf",
-  view: "https://bulletins.jcpress.com/books/Holy-Cross-Bulletin-2026-11-01/"
+  y: 2026, mo: 11, d1: 29, mo2: 12, d2: 5,
+  pdf: "https://irp.cdn-website.com/ba39fac3/files/uploaded/hccc_santa-cruz-catholic-church_bulletin_2026_11_29-12-05.pdf",
+  view: "https://bulletins.jcpress.com/books/Holy-Cross-Bulletin-2026-11-29/"
 };
 
 // Requisitos y contactos de sacramentos — del boletín y la oficina (nov 2026).

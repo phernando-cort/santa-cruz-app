@@ -1979,22 +1979,37 @@ function saintsHTML(){
 // ---------- CALENDARIO ----------
 function bulletinLabel(b){ if(!b||!b.y) return "";
   const L = getLang(), months = MON_[L] || MON_.en;
+  // La semana del boletín a veces cruza de mes (ej. 29 nov – 5 dic).
+  if(b.mo2 && +b.mo2 !== +b.mo) return t("bulletinWeek2").replace("{d1}", b.d1).replace("{m1}", months[b.mo]||"").replace("{d2}", b.d2).replace("{m2}", months[b.mo2]||"").replace("{y}", b.y);
   return t("bulletinWeek").replace("{d1}", b.d1).replace("{d2}", b.d2).replace("{m}", months[b.mo]||"").replace("{y}", b.y); }
 async function loadBulletinLive(){
   try{
     const c = state.bulletinLive;
     const okCache = c && /\/hccc_santa-cruz-catholic-church_bulletin_\d{4}_/i.test(c.pdf||"") && Date.now()-c.ts < 24*3600*1000;
     if(okCache) return;
-    if(typeof root==="undefined"||!root.superFetch) return;
-    const html = await root.superFetch(PARISH_BULLETIN_PAGE).then(r=>r.text());
+    let html = "";
+    // 1 · Perchance superFetch (solo existe en el preview).
+    try{ if(typeof root!=="undefined"&&root.superFetch) html = await root.superFetch(PARISH_BULLETIN_PAGE).then(r=>r.text()); }catch(e){}
+    // 2 · Fetch directo (si la página parroquial permite CORS).
+    if(!html){ try{ const r = await fetch(PARISH_BULLETIN_PAGE, { cache:"no-store" }); if(r&&r.ok) html = await r.text(); }catch(e){} }
+    // 3 · Respaldo allorigins (el mismo que ya usan las noticias en vivo).
+    if(!html){ try{
+      const r2 = await fetch("https://api.allorigins.win/get?url="+encodeURIComponent(PARISH_BULLETIN_PAGE)+"&_t="+Date.now(), { cache:"no-store" });
+      if(r2&&r2.ok){ const w = await r2.json(); html = (w&&w.contents)||""; }
+    }catch(e){} }
+    if(!html) return;
     const pdfs = [...html.matchAll(/https:\/\/irp\.cdn-website\.com\/ba39fac3\/files\/uploaded\/hccc_santa-cruz-catholic-church_bulletin_[^"'\s<>]+\.pdf/gi)].map(m=>m[0]);
     const first = pdfs[0];
     if(!first) return;
     const views = [...html.matchAll(/https?:\/\/(?:www\.)?bulletins\.jcpress\.com\/books\/[^"'\s<>#]+/gi)].map(m=>m[0]);
-    const dm = first.match(/bulletin_(\d{4})_(\d{2})_(\d{2})[_-](\d{2})/);
-    let nb;
-    if(dm){ nb = { ts: Date.now(), y:+dm[1], mo:+dm[2], d1:+dm[3], d2:+dm[4], pdf:first, view:views[0]||"" }; }
-    else { const t=new Date(), s=new Date(t); s.setDate(t.getDate()-t.getDay());
+    let nb = null, dm;
+    // Cruce de mes: bulletin_2026_11_29-12-05 (29 nov – 5 dic).
+    dm = first.match(/bulletin_(\d{4})_(\d{2})_(\d{2})-(\d{2})-(\d{2})/);
+    if(dm) nb = { ts: Date.now(), y:+dm[1], mo:+dm[2], d1:+dm[3], mo2:+dm[4], d2:+dm[5], pdf:first, view:views[0]||"" };
+    // Mismo mes: bulletin_2026_11_01-07.
+    if(!nb){ dm = first.match(/bulletin_(\d{4})_(\d{2})_(\d{2})[_-](\d{2})/);
+      if(dm) nb = { ts: Date.now(), y:+dm[1], mo:+dm[2], d1:+dm[3], d2:+dm[4], pdf:first, view:views[0]||"" }; }
+    if(!nb){ const t=new Date(), s=new Date(t); s.setDate(t.getDate()-t.getDay());
       const e=new Date(s); e.setDate(s.getDate()+6);
       nb = { ts: Date.now(), y:s.getFullYear(), mo:s.getMonth()+1, d1:s.getDate(), d2:e.getDate(), pdf:first, view:views[0]||"" }; }
     state.bulletinLive = nb; store.set("bulletin.live", nb); renderHome();
@@ -2364,6 +2379,7 @@ function pastoralHTML(){
         <div class="small">${esc(m.from||"")} · ${esc(m.time||"")}</div>
         <div class="small" style="white-space:pre-line">${esc(m.body||"")}</div>
         ${m.pub==="intent"?`<div class="btnRow"><button class="btn btnNavy" data-action="intent-publish" data-id="${esc(m.id)}">${t("publish")}</button><button class="btn btnGhost" data-action="intent-discard" data-id="${esc(m.id)}">${t("discardBtn")}</button><button class="btn btnGhost" data-action="intent-mail" data-id="${esc(m.id)}">✉️ ${esc(t("accessMailBtn"))}</button></div>`:""}
+        ${m.priv==="visita"?`<div class="btnRow"><button class="btn btnGhost" data-action="intent-mail" data-id="${esc(m.id)}">✉️ ${esc(t("accessMailBtn"))}</button></div>`:""}
         ${accessRowHTML(m)}</div>
         <button class="btn btnGhost" data-action="pastoral-del" data-id="${esc(m.id)}">${t("delete")}</button></div>`).join(""):`<p class="small">${t("teamEmpty")}</p>`}`:""}
   </section>`;
@@ -3275,7 +3291,8 @@ document.addEventListener("click", e=>{
     if(Sync.online){ srvOp(Sync.del(2, id), renderMore); }
     state.pastoralExtra=state.pastoralExtra.filter(r=>r.id!==id); store.set("pastoral.extra", state.pastoralExtra); renderMore(); }
   else if(a==="intent-mail"){ if(!canEdit()) return; const m=pastoralAll().find(x=>x.id===el.dataset.id); if(!m) return;
-    const subj=t("intentMailSubj").replace("{parish}", parish().name);
+    // Las peticiones de comunión a casa llevan su propio asunto.
+    const subj=(m.priv==="visita"?t("visitMailSubj"):t("intentMailSubj")).replace("{parish}", parish().name);
     const body=(m.title||"")+"\n"+(m.from||"")+" · "+(m.time||"")+"\n\n"+(m.body||"");
     window.open("mailto:"+PARISH_MAIL+"?subject="+encodeURIComponent(subj)+"&body="+encodeURIComponent(body), "_self"); }
   else if(a==="access-request"){
