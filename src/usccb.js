@@ -12,7 +12,10 @@
 // - ES: https://bible.usccb.org/es/bible/lecturas/MMDDYY.cfm
 // - EN: https://bible.usccb.org/bible/readings/MMDDYY.cfm (otros idiomas → EN).
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const USCCB_PREFIX = "usccb.day.";
+// v2 (2026-12-09): USCCB cambió su formato y las copias viejas traen las
+// lecturas pegadas en un texto único; con llave nueva los teléfonos
+// descargan de nuevo ya separadas.
+const USCCB_PREFIX = "usccb.day2.";
 
 function storageGet(k) {
   try {
@@ -192,6 +195,42 @@ export function usccbBlocked(html) {
     && html.includes("challengeToken")
     && html.includes("Checking connection");
 }
+// Texto de un elemento: respeta <br> como salto de línea, colapsa el
+// resto del espacio e ignora scripts/estilos. No toca el documento.
+function richText(el) {
+  let out = "";
+  const walk = (n) => {
+    for (let c = n.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 3) out += c.nodeValue;
+      else if (c.nodeType === 1) {
+        if (c.tagName === "BR") out += "\n";
+        else if (!/^(SCRIPT|STYLE|NOSCRIPT)$/.test(c.tagName)) walk(c);
+      }
+    }
+  };
+  try { walk(el); } catch { return ""; }
+  return out.split("\n").map(s => s.trim().replace(/\s+/g, " ")).filter(Boolean).join("\n");
+}
+// Una sección a partir de un encabezado: título + cita del header y
+// solo los párrafos hermanos que siguen hasta el próximo encabezado.
+function headerSection(h) {
+  const heading = ((h.querySelector("h3")?.textContent || h.textContent) || "").trim().replace(/\s+/g, " ");
+  const citation = ((h.querySelector(".address")?.textContent) || "").trim().replace(/\s+/g, " ");
+  const paras = [];
+  let node = h.nextElementSibling, guard = 0;
+  while (node && guard++ < 80) {
+    if (node.nodeType === 1) {
+      // Otro encabezado (o algo que trae uno): aquí termina esta lectura.
+      if (node.matches(".content-header") || node.querySelector(".content-header, h3.name")) break;
+      const tx = richText(node);
+      if (tx) paras.push(tx);
+      if (paras.join(" ").length > 12000) break;
+    }
+    node = node.nextElementSibling;
+  }
+  const text = paras.join("\n\n").slice(0, 12000);
+  return { title: heading, citation, text, kind: usccbKind(heading) };
+}
 export function parseUsccb(html) {
   if (usccbBlocked(html) || /access denied/i.test(String(html || "").slice(0, 5000))) {
     return { title: null, sections: [], blocked: true };
@@ -200,31 +239,33 @@ export function parseUsccb(html) {
   const title = (doc.querySelector('meta[property="og:title"]')?.content || "").trim()
     || [...doc.querySelectorAll("h2")].map(e => e.textContent.trim()).find(x => x && !/^Menu|navigation/i.test(x) && x.length > 3 && x.length < 140) || null;
   let blocks = [...doc.querySelectorAll(".wr-block.b-verse")];
-  let sections = blocks.map(b => {
-    const h = (b.querySelector("h3.name")?.textContent || "").trim().replace(/\s+/g, " ");
-    const citation = (b.querySelector(".address")?.textContent || "").trim().replace(/\s+/g, " ");
-    const body = b.querySelector(".content-body");
-    // Párrafos: respeta <p>/<br>; colapsa el resto del espacio.
-    let text = "";
-    if (body) {
-      const ps = [...body.querySelectorAll("p")].map(p => p.textContent.trim().replace(/\s+/g, " ")).filter(Boolean);
-      text = ps.length ? ps.join("\n\n") : body.textContent.trim().replace(/\s+/g, " ");
+  let sections = [];
+  for (const b of blocks) {
+    // Formato actual (2026): un bloque trae VARIAS lecturas (un header
+    // .content-header + sus párrafos por lectura). Cada header se vuelve
+    // su propia sección; sin headers se usa el bloque entero como antes.
+    const heads = [...b.querySelectorAll("header.content-header")];
+    if (heads.length) {
+      for (const h of heads) sections.push(headerSection(h));
+    } else {
+      const h = (b.querySelector("h3.name")?.textContent || "").trim().replace(/\s+/g, " ");
+      const citation = (b.querySelector(".address")?.textContent || "").trim().replace(/\s+/g, " ");
+      const body = b.querySelector(".content-body");
+      // Párrafos: respeta <p>/<br>; colapsa el resto del espacio.
+      let text = "";
+      if (body) {
+        const ps = [...body.querySelectorAll("p")].map(p => richText(p)).filter(Boolean);
+        text = ps.length ? ps.join("\n\n") : body.textContent.trim().replace(/\s+/g, " ");
+      }
+      sections.push({ title: h, citation, text: text.slice(0, 12000), kind: usccbKind(h) });
     }
-    return { title: h, citation, text: text.slice(0, 12000), kind: usccbKind(h) };
-  }).filter(s => s.text && (s.title || s.citation));
+  }
+  sections = sections.filter(s => s.text && (s.title || s.citation));
   if (!sections.length) {
-    // Fallback al formato antiguo (.content-header).
-    sections = [...doc.querySelectorAll(".content-header")].map(h => {
-      const heading = (h.querySelector("h3")?.textContent || h.textContent || "").trim().replace(/\s+/g, " ");
-      const citation = (h.querySelector(".address")?.textContent || "").trim().replace(/\s+/g, " ");
-      const wrap = h.parentElement;
-      let full = wrap ? wrap.textContent.trim().replace(/\s+/g, " ") : "";
-      let text = full;
-      const hi = full.indexOf(heading);
-      if (hi >= 0) text = full.slice(hi + heading.length).trim();
-      if (citation && text.startsWith(citation)) text = text.slice(citation.length).trim();
-      return { title: heading, citation, text: text.slice(0, 6000), kind: usccbKind(heading) };
-    }).filter(s => (s.title || s.citation) && s.text);
+    // Fallback al formato antiguo (.content-header): cada encabezado
+    // junta solo sus propios párrafos (hermanos siguientes), nunca todo.
+    for (const h of doc.querySelectorAll(".content-header")) sections.push(headerSection(h));
+    sections = sections.filter(s => (s.title || s.citation) && s.text);
   }
   if (!sections.length) {
     // Formato alternativo (.container > .name + .address + .content-body).
