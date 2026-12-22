@@ -1,6 +1,9 @@
 // Calendario Google de la parroquia: eventos de la semana + Misas especiales.
-// Fuentes: (1) semilla empaquetada src/gcal-seed.json (4 calendarios que dio la
-// parroquia); (2) calendario público oficial en vivo (el mismo de hcccsantacruz.org/events).
+// Fuentes: (1) semilla empaquetada src/gcal-seed.json = copia del calendario
+// público oficial de Holy Cross (regenerada el 2026-12-22; respaldo si el
+// teléfono no puede leer el calendario en vivo); (2) ese mismo calendario
+// público en vivo (el de hcccsantacruz.org/events). Solo Holy Cross (HC):
+// nada de Holy Family/Chimayó ni Santuario.
 // Todo se maneja en hora local de Santa Cruz (America/Denver) como texto "YYYY-MM-DDTHH:MM"
 // para no pelear con zonas horarias.
 const LIVE_ICS = "https://calendar.google.com/calendar/ical/03b3305caca18d5cf5d093d17bca6beae8abd2fe85299b51755b412799025a40%40group.calendar.google.com/public/basic.ics";
@@ -188,11 +191,22 @@ export async function loadLiveICS() {
     }
   } catch {}
   // Cadena con tiempo límite: si una vía se cuelga, la página NO se queda pegada.
+  // Los respaldos van EN PARALELO: gana el primero que responda con el calendario.
   const sf = superFetchFn();
   let txt = "";
   if (sf) { try { txt = await Promise.race([sf(LIVE_ICS).then(r => r.text()), new Promise(res => setTimeout(() => res(""), 12000))]); } catch {} }
-  if (!txt) txt = await fetchTxtTo(LIVE_ICS, 9000);
-  if (!txt) txt = await fetchTxtTo("https://api.allorigins.win/raw?url=" + encodeURIComponent(LIVE_ICS), 12000);
+  if (!txt) {
+    const urls = [LIVE_ICS,
+      "https://api.allorigins.win/raw?url=" + encodeURIComponent(LIVE_ICS),
+      "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(LIVE_ICS),
+      "https://corsproxy.io/?url=" + encodeURIComponent(LIVE_ICS)];
+    txt = await new Promise((resolve) => {
+      let done = false;
+      const finish = (t) => { if (!done) { done = true; resolve(t || ""); } };
+      urls.forEach(u => fetchTxtTo(u, 12000).then(t => { if (t && t.includes("BEGIN:VCALENDAR")) finish(t); }).catch(() => {}));
+      setTimeout(() => finish(""), 13000);
+    });
+  }
   if (txt && txt.includes("BEGIN:VCALENDAR")) {
     try { localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify({ ts: Date.now(), ics: txt.slice(0, 600000) })); } catch {}
     return txt;
@@ -216,9 +230,12 @@ export function isExcludedCal(t, l, d) {
   if (/office closed|office hour/i.test(s)) return true;
   return false;
 }
-// La Misa de Navidad del calendario oficial viene solo como "Mass" el 24/25:
-// se le pone su nombre para que salga como celebración especial (no de rutina).
-function xmasTitle(t, date) {
+// La Misa de Navidad del calendario oficial viene solo como "Mass" el 24/25
+// en reglas ANUALES: se le pone su nombre para que salga como celebración
+// especial. Las Misas de entre semana (semanales) NO se renombran jamás:
+// son las 7 AM de siempre y ya salen en el horario del día.
+function xmasTitle(t, date, yearlyOrSingle) {
+  if (!yearlyOrSingle) return t;
   const md = String(date || "").slice(5);
   if ((md === "12-24" || md === "12-25") && /mass|misa/i.test(t || ""))
     return /spanish|español/i.test(t) ? "Christmas Mass (Spanish)" : "Christmas Mass";
@@ -300,7 +317,7 @@ export async function getRangeEvents(fromD, toD) {
     if (date < fromD || date > toD) continue;
     if (isExcludedCal(sg.t, sg.l, sg.d)) continue;
     if (skipPast && sg.e && sg.e < now.wall && date === fromD) continue;
-    evs.push({ date, s: sg.s, e: sg.e, t: xmasTitle(sg.t, date), l: sg.l, d: sg.d, src: "cal", live: !!sg.live });
+    evs.push({ date, s: sg.s, e: sg.e, t: xmasTitle(sg.t, date, true), l: sg.l, d: sg.d, src: "cal", live: !!sg.live });
   }
   for (const r of rules) {
     for (const occ of expandRule(r, fromD, toD)) {
@@ -310,7 +327,8 @@ export async function getRangeEvents(fromD, toD) {
       const s = ov ? ov.s : occ.s, e = ov ? ov.e : occ.e;
       if (skipPast && occ.date === fromD && e && e < now.wall) continue;
       if (skipPast && occ.date === fromD && s && s < now.wall && (!e || e <= s)) continue;
-      evs.push({ date: occ.date, s, e, t: xmasTitle(ev.t, occ.date), l: ev.l, d: ev.d, src: "cal", live: !!(ov ? ov.live : r.live) });
+      const yearly = /FREQ=YEARLY/i.test(r.r || "");
+      evs.push({ date: occ.date, s, e, t: xmasTitle(ev.t, occ.date, yearly || !!ov), l: ev.l, d: ev.d, src: "cal", live: !!(ov ? ov.live : r.live) });
     }
   }
   evs = dedupe(evs).sort((a, b) => (a.s < b.s ? -1 : 1));
