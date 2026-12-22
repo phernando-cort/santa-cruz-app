@@ -16,16 +16,16 @@ export const REAL_EVENTS = [
 // Fechas únicas verificadas (fiestas que no dependen del boletín semanal).
 export const DATED_SEEDS = [
   { id: "d-guad26", title: "Fiesta de Ntra. Sra. de Guadalupe", day: "sat", date: "2026-12-12", time: "Ver boletín", category: "Comunidad", location: "Templo histórico", desc: "Fiesta de la Morenita. Mañanitas, Misa y convivencia.", recurring: "Única", special: true },
-  { id: "d-nav26", title: "Misa de Navidad", day: "fri", date: "2026-12-25", time: "Ver boletín", category: "Misa", location: "Templo histórico", desc: "Solemnidad de la Natividad del Señor.", recurring: "Única", special: true, mass: "Navidad" },
+  { id: "d-nav26", title: "Misa de Navidad", day: "fri", date: "2026-12-25", time: "24 dic 8:00 PM · 25 dic 8:30 AM (ES) · 12:30 PM", category: "Misa", location: "Templo histórico", desc: "Vigilia de Navidad el 24 a las 8:00 PM; el 25, Misa en español 8:30 AM y Misa 12:30 PM. Horarios del calendario oficial de la parroquia.", recurring: "Única", special: true, mass: "Navidad" },
   { id: "d-maria27", title: "María, Madre de Dios", day: "fri", date: "2027-01-01", time: "Ver boletín", category: "Misa", location: "Templo histórico", desc: "Solemnidad de Santa María, Madre de Dios.", recurring: "Única", special: true },
 ];
 
 // Boletín vigente (respaldo si no hay internet; el vivo se descarga de la página parroquial).
-// Último publicado al 2026-12-07: 1er domingo de Adviento, 29 nov – 5 dic 2026.
+// Último publicado al 2026-12-22: 4º domingo de Adviento, 20–26 dic 2026.
 export const BULLETIN_FALLBACK = {
-  y: 2026, mo: 11, d1: 29, mo2: 12, d2: 5,
-  pdf: "https://irp.cdn-website.com/ba39fac3/files/uploaded/hccc_santa-cruz-catholic-church_bulletin_2026_11_29-12-05.pdf",
-  view: "https://bulletins.jcpress.com/books/Holy-Cross-Bulletin-2026-11-29/"
+  y: 2026, mo: 12, d1: 20, mo2: 12, d2: 26,
+  pdf: "https://irp.cdn-website.com/ba39fac3/files/uploaded/hccc_santa-cruz-catholic-church_bulletin_2026_12-20-26.pdf",
+  view: "https://bulletins.jcpress.com/books/Holy-Cross-Bulletin-2026-12-20-DO6S/"
 };
 
 // Requisitos y contactos de sacramentos — del boletín y la oficina (nov 2026).

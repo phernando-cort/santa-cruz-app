@@ -1,4 +1,4 @@
-import { PARISHES, WEEK, WEEK_EN, INSPIRATIONS, INSP_EN, PRAYERS, ROSARY_MYSTERIES, mysteriesForWeekday, EVENTS, BULLETINS, GROUPS, CLERGY, MESSAGES, CATEGORIES, SAINTS, CANTOS, NEWS, MINISTRY_ROLES, MINISTRY_SEED, FIELES_SEED, MURO_SEED, INTENCIONES_SEED, ART, DIRECTORY_SEED, GIVING_PROJECTS, REAL_EVENTS, DATED_SEEDS, BULLETIN_FALLBACK, SACRAMENT_INFO, PARISH_YT, PARISH_BULLETIN_PAGE, Content, PADRE, schedMasses } from "./content.js";
+import { PARISHES, WEEK, WEEK_EN, INSPIRATIONS, INSP_EN, PRAYERS, ROSARY_MYSTERIES, mysteriesForWeekday, EVENTS, BULLETINS, GROUPS, CLERGY, MESSAGES, CATEGORIES, SAINTS, CANTOS, NEWS, MINISTRY_ROLES, MINISTRY_SEED, FIELES_SEED, MURO_SEED, INTENCIONES_SEED, ART, DIRECTORY_SEED, GIVING_PROJECTS, REAL_EVENTS, DATED_SEEDS, BULLETIN_FALLBACK, SACRAMENT_INFO, PARISH_YT, PARISH_BULLETIN_PAGE, Content, PADRE, schedMasses, schedOverridden } from "./content.js";
 import { contentMgrHTML, handleContentAction } from "./content-ui.js";
 import { Sync } from "./sync.js";
 window.Sync = Sync; // handle de diagnóstico (consola/tests): Sync.online, Sync.data, Sync.auth(...)
@@ -915,7 +915,9 @@ function calAdapter(e){ const d=new Date((e.date||"")+"T12:00:00"); const dk=["s
   const spec=isSpecialMass(e.t); return {id:"g:"+e.date+"|"+(e.s||"")+"|"+String(e.t||"").slice(0,60), title:String(e.t||"").slice(0,140), day:dk, date:e.date, time:fmtTime(e.s||""), location:e.l||"", category:spec?"Misa":"Comunidad", recurring:"Única", live:1}; }
 function liveCalEvents(){ return ((state.calLive && state.calLive.events)||[]).filter(e=>!isRoutineMass(e.t)).map(calAdapter); }
 function mergedEvents(filter){ const base=visibleEvents(filter); const seen=new Set(base.map(e=>((e.date||"")+"|"+String(e.title||"").toLowerCase().slice(0,28)))); const out=base.slice();
-  for(const ev of liveCalEvents()){ if(filter!=="Todas"&&filter!=="All"&&ev.category!==filter) continue; const k=(ev.date||"")+"|"+ev.title.toLowerCase().slice(0,28); if(seen.has(k)) continue; seen.add(k); out.push(ev); } return out; }
+  // "Misa de Navidad" (fija) ya cubre ese día: no repetirla con el evento del calendario.
+  const xmasDates=new Set(base.filter(e=>e.date&&/navidad/i.test(e.title||"")).map(e=>e.date));
+  for(const ev of liveCalEvents()){ if(filter!=="Todas"&&filter!=="All"&&ev.category!==filter) continue; if(xmasDates.has(ev.date)&&/christmas/i.test(ev.title)) continue; const k=(ev.date||"")+"|"+ev.title.toLowerCase().slice(0,28); if(seen.has(k)) continue; seen.add(k); out.push(ev); } return out; }
 let calLiveBusy = false;
 async function ensureCalLive(){
   if(calLiveBusy) return; calLiveBusy = true;
@@ -1075,8 +1077,10 @@ function massFullHTML(p){
   return h;
 }
 // Agenda de 7 días para "Esta semana en la parroquia". No toca el Calendario.
-// Solo Santa Cruz y sus capillas (como en el boletín): fuera Sagrada Familia/Holy Family y Santuario.
-function isHomeMass(mm){ return !/sagrada familia|holy family|santuario|chimayo/i.test(norm(String((mm && mm.pl) || ""))); }
+// Solo Holy Cross (Santa Cruz): lista blanca por lugar. Fuera Sagrada
+// Familia/Holy Family y Santuario de Chimayó… y fuera las filas sin lugar
+// (eran de otros calendarios y se colaban como si fueran de Santa Cruz).
+function isHomeMass(mm){ return /holy cross|santa cruz/.test(norm(String((mm && mm.pl) || ""))); }
 // Minutos desde "07:00" o "7:00 PM" (para hallar la próxima Misa de hoy).
 function toMinOf(t){ const m = String(t||"").match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i); if(!m) return -1; let h=+m[1]; const ap=(m[3]||"").toUpperCase(); if(ap==="PM"&&h<12)h+=12; if(ap==="AM"&&h===12)h=0; return h*60+(+m[2]); }
 function firstMass(list){ const s=(list||[]).filter(x=>toMinOf(x.t)>=0).sort((a,b)=>toMinOf(a.t)-toMinOf(b.t)); return s[0]||null; }
@@ -1116,7 +1120,9 @@ function weekAgendaHTML(){
         let hr = mtm ? +mtm[1] : 0;
         if(/PM/i.test(String(mm.t || "")) && hr < 12) hr += 12;
         const vig = isSat && hr >= 16;
-        const cel = String(mm.ce || "").split("·").map(celebFull).filter(Boolean).join(" · ");
+        // Celebrante solo si la oficina lo editó para esa fecha: el horario
+        // generado trae nombres viejos y salían equivocados.
+        const cel = schedOverridden(iso) ? String(mm.ce || "").split("·").map(celebFull).filter(Boolean).join(" · ") : "";
         const nInt = (mm.int || []).length;
         lines.push(`<div class="small">⏰ <b>${esc(mm.t || "")}</b>${vig ? ` <span class="tag gold">${esc(EN ? "Vigil" : "Vigilia")}</span>` : ""} · ⛪ ${esc(mm.pl || mainName)}${cel ? ` · 🙏 ${esc(cel)}` : ""}${nInt ? ` · 🕯️ ${nInt} ${esc(EN ? "intent." : "int.")}` : ""}</div>`);
       }
@@ -1255,9 +1261,9 @@ function renderHome(){
     const ENh = getLang() === "en";
     const tSeason = (tDd&&tDd.season)||(tDaily&&tDaily.season)||"";
     const nowMin = new Date().getHours()*60+new Date().getMinutes();
-    let nxMass = firstMass(schedList.filter(mm=>toMinOf(mm.t)>=nowMin)), nxMorrow = false;
-    if(!nxMass){ const td1 = new Date(); td1.setDate(td1.getDate()+1); try{ nxMass = firstMass(schedMasses(toISO(td1)).filter(isHomeMass)); nxMorrow = !!nxMass; }catch(e){} }
-    const nxCel = nxMass ? String(nxMass.ce||"").split("·").map(s=>celebFull(s)).filter(Boolean).join(" · ") : "";
+    let nxMass = firstMass(schedList.filter(mm=>toMinOf(mm.t)>=nowMin)), nxMorrow = false, nxIso = tIso;
+    if(!nxMass){ const td1 = new Date(); td1.setDate(td1.getDate()+1); nxIso = toISO(td1); try{ nxMass = firstMass(schedMasses(nxIso).filter(isHomeMass)); nxMorrow = !!nxMass; }catch(e){} }
+    const nxCel = (nxMass && schedOverridden(nxIso)) ? String(nxMass.ce||"").split("·").map(s=>celebFull(s)).filter(Boolean).join(" · ") : "";
     const nxInt = nxMass ? (nxMass.int||[]).length : 0;
     let nCartas = 0; try{ nCartas = PastoralPub.activeCartas().length; }catch(e){}
     welcomeHtml = `<section class="welcomeCard">
@@ -1295,7 +1301,8 @@ function renderHome(){
       const sch = schedForMass(tIso, mm.t, mm.pl);
       const schHtml = sch ? [["L","schedLectors","📖"],["E","schedEuch","🍷"],["U","schedUshers","🚪"]]
         .map(([k, lk, em]) => (sch[k] && sch[k].length) ? `${em} ${esc(t(lk))}: <b>${esc(sch[k].join(" · "))}</b>` : "").filter(Boolean).join("<br>") : "";
-      const cel = String(mm.ce||"").split("·").map(s=>celebFull(s)).filter(Boolean).join(" · ");
+      // Celebrante solo si la oficina lo puso para esa fecha (el generado está viejo).
+      const cel = schedOverridden(tIso) ? String(mm.ce||"").split("·").map(s=>celebFull(s)).filter(Boolean).join(" · ") : "";
       const ints = (mm.int||[]).map(x=>`<div class="intentLine">• ${esc(x)}</div>`).join("");
       // Si hay programa de la oficina, sus Lectores mandan (el fijo suele decir "Por asignar").
       const staticRoles = (sch && sch.L && sch.L.length) ? ["Sacerdote","Diácono","Encargado/a de Misa","Coro"] : ["Sacerdote","Diácono","Encargado/a de Misa","Lectores","Coro"];
@@ -1983,25 +1990,35 @@ function bulletinLabel(b){ if(!b||!b.y) return "";
   // La semana del boletín a veces cruza de mes (ej. 29 nov – 5 dic).
   if(b.mo2 && +b.mo2 !== +b.mo) return t("bulletinWeek2").replace("{d1}", b.d1).replace("{m1}", months[b.mo]||"").replace("{d2}", b.d2).replace("{m2}", months[b.mo2]||"").replace("{y}", b.y);
   return t("bulletinWeek").replace("{d1}", b.d1).replace("{d2}", b.d2).replace("{m}", months[b.mo]||"").replace("{y}", b.y); }
+async function fetchTxtTo(url, ms){
+  const c = new AbortController(); const to = setTimeout(()=>{ try{ c.abort(); }catch(e){} }, ms);
+  try{ const r = await fetch(url, { signal:c.signal, cache:"no-store" }); clearTimeout(to); if(r&&r.ok) return await r.text(); }catch(e){ clearTimeout(to); }
+  return "";
+}
+function bulKey(b){ return b&&b.y ? (+b.y)*10000+(+b.mo)*100+(+b.d1) : 0; }
 async function loadBulletinLive(){
   try{
     const c = state.bulletinLive;
-    const okCache = c && /\/hccc_santa-cruz-catholic-church_bulletin_\d{4}_/i.test(c.pdf||"") && Date.now()-c.ts < 24*3600*1000;
+    // Si el respaldo empaquetado es más nuevo que lo guardado, manda el respaldo
+    // (así un teléfono con la semana vieja se actualiza aunque falle la descarga).
+    if(bulKey(BULLETIN_FALLBACK) > bulKey(c)) state.bulletinLive = { ...BULLETIN_FALLBACK, ts: 0 };
+    const cNow = state.bulletinLive;
+    const okCache = cNow && cNow.ts && /\/hccc_santa-cruz-catholic-church_bulletin_\d{4}_/i.test(cNow.pdf||"") && Date.now()-cNow.ts < 24*3600*1000;
     if(okCache) return;
     let html = "";
     // 1 · Perchance superFetch (solo existe en el preview).
-    try{ if(typeof root!=="undefined"&&root.superFetch) html = await root.superFetch(PARISH_BULLETIN_PAGE).then(r=>r.text()); }catch(e){}
-    // 2 · Fetch directo (si la página parroquial permite CORS).
-    if(!html){ try{ const r = await fetch(PARISH_BULLETIN_PAGE, { cache:"no-store" }); if(r&&r.ok) html = await r.text(); }catch(e){} }
+    try{ if(typeof root!=="undefined"&&root.superFetch) html = await Promise.race([root.superFetch(PARISH_BULLETIN_PAGE).then(r=>r.text()), new Promise(res=>setTimeout(()=>res(""), 15000))]); }catch(e){}
+    // 2 · Fetch directo (si la página parroquial permite CORS). Con tiempo límite.
+    if(!html) html = await fetchTxtTo(PARISH_BULLETIN_PAGE, 12000);
     // 3 · Respaldo allorigins (el mismo que ya usan las noticias en vivo).
     if(!html){ try{
-      const r2 = await fetch("https://api.allorigins.win/get?url="+encodeURIComponent(PARISH_BULLETIN_PAGE)+"&_t="+Date.now(), { cache:"no-store" });
-      if(r2&&r2.ok){ const w = await r2.json(); html = (w&&w.contents)||""; }
+      const jsTxt = await fetchTxtTo("https://api.allorigins.win/get?url="+encodeURIComponent(PARISH_BULLETIN_PAGE)+"&_t="+Date.now(), 15000);
+      if(jsTxt){ const w = JSON.parse(jsTxt); html = (w&&w.contents)||""; }
     }catch(e){} }
-    if(!html) return;
+    if(!html){ try{ renderHome(); }catch(e){} return; }
     const pdfs = [...html.matchAll(/https:\/\/irp\.cdn-website\.com\/ba39fac3\/files\/uploaded\/hccc_santa-cruz-catholic-church_bulletin_[^"'\s<>]+\.pdf/gi)].map(m=>m[0]);
     const first = pdfs[0];
-    if(!first) return;
+    if(!first){ try{ renderHome(); }catch(e){} return; }
     const views = [...html.matchAll(/https?:\/\/(?:www\.)?bulletins\.jcpress\.com\/books\/[^"'\s<>#]+/gi)].map(m=>m[0]);
     let nb = null, dm;
     // Cruce de mes: bulletin_2026_11_29-12-05 (29 nov – 5 dic).

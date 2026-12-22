@@ -4,7 +4,7 @@
 // Todo se maneja en hora local de Santa Cruz (America/Denver) como texto "YYYY-MM-DDTHH:MM"
 // para no pelear con zonas horarias.
 const LIVE_ICS = "https://calendar.google.com/calendar/ical/03b3305caca18d5cf5d093d17bca6beae8abd2fe85299b51755b412799025a40%40group.calendar.google.com/public/basic.ics";
-const LIVE_CACHE_KEY = "gcal.live.v1"; // {ts, ics}
+const LIVE_CACHE_KEY = "gcal.live.v2"; // {ts, ics} (v2: descarta la copia vieja)
 const LIVE_TTL = 6 * 3600 * 1000;
 
 function unfold(t) { return String(t || "").replace(/\r\n/g, "\n").replace(/\n[ \t]/g, "").split("\n"); }
@@ -174,6 +174,11 @@ export async function loadSeed() {
   seedCache = await r.json();
   return seedCache;
 }
+async function fetchTxtTo(url, ms) {
+  const c = new AbortController(); const to = setTimeout(() => { try { c.abort(); } catch {} }, ms);
+  try { const r = await fetch(url, { signal: c.signal, cache: "no-store" }); clearTimeout(to); if (r && r.ok) return await r.text(); } catch { clearTimeout(to); }
+  return "";
+}
 export async function loadLiveICS() {
   try {
     const raw = localStorage.getItem(LIVE_CACHE_KEY);
@@ -182,15 +187,16 @@ export async function loadLiveICS() {
       if (c && c.ts && Date.now() - c.ts < LIVE_TTL && c.ics) return c.ics;
     }
   } catch {}
+  // Cadena con tiempo límite: si una vía se cuelga, la página NO se queda pegada.
   const sf = superFetchFn();
-  try {
-    const r = sf ? await sf(LIVE_ICS) : await fetch(LIVE_ICS);
-    const txt = await r.text();
-    if (txt && txt.includes("BEGIN:VCALENDAR")) {
-      try { localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify({ ts: Date.now(), ics: txt.slice(0, 600000) })); } catch {}
-      return txt;
-    }
-  } catch {}
+  let txt = "";
+  if (sf) { try { txt = await Promise.race([sf(LIVE_ICS).then(r => r.text()), new Promise(res => setTimeout(() => res(""), 12000))]); } catch {} }
+  if (!txt) txt = await fetchTxtTo(LIVE_ICS, 9000);
+  if (!txt) txt = await fetchTxtTo("https://api.allorigins.win/raw?url=" + encodeURIComponent(LIVE_ICS), 12000);
+  if (txt && txt.includes("BEGIN:VCALENDAR")) {
+    try { localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify({ ts: Date.now(), ics: txt.slice(0, 600000) })); } catch {}
+    return txt;
+  }
   try { const raw = localStorage.getItem(LIVE_CACHE_KEY); if (raw) return JSON.parse(raw).ics || null; } catch {}
   return null;
 }
@@ -201,13 +207,22 @@ const normT = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9áéíóúñ
 // Solo eventos, Misas y actividades de la parroquia.
 export function isExcludedCal(t, l, d) {
   const s = `${t || ""} ${l || ""} ${d || ""}`;
-  if (/santuario|sanctuary/i.test(s)) return true;
+  if (/santuario|sanctuary|chimay/i.test(s)) return true;
   if (/holy family|sagrada familia|\bHFP\b/i.test(s)) return true;
   if (/annul|anulaci/i.test(s)) return true;
   if (/\bday off\b|d[ií]a libre/i.test(s)) return true;
   if (/\bappointment\b|\bcita\b|\bmeeting with\b|\breuni[oó]n con\b|\bvisita de\b/i.test(s)) return true;
   if (/^hccc confession/i.test(String(t || "").trim())) return true;
+  if (/office closed|office hour/i.test(s)) return true;
   return false;
+}
+// La Misa de Navidad del calendario oficial viene solo como "Mass" el 24/25:
+// se le pone su nombre para que salga como celebración especial (no de rutina).
+function xmasTitle(t, date) {
+  const md = String(date || "").slice(5);
+  if ((md === "12-24" || md === "12-25") && /mass|misa/i.test(t || ""))
+    return /spanish|español/i.test(t) ? "Christmas Mass (Spanish)" : "Christmas Mass";
+  return t;
 }
 // Misas de rutina (ya tienen sus bloques): se excluyen de "eventos".
 // Las especiales (funeral, aniversario...) NO son rutina: van aparte.
@@ -264,7 +279,9 @@ function dedupe(evs) {
 export async function getRangeEvents(fromD, toD) {
   const seed = await loadSeed().catch(() => null);
   let rules = [], singles = [], overrides = [];
-  if (seed) { rules = rules.concat(seed.rules || []); singles = singles.concat(seed.singles || []); overrides = overrides.concat(seed.overrides || []); }
+  // Semilla: SOLO el calendario de Holy Cross (HC). SHF/FH/MR son de otras
+  // parroquias (Holy Family de Chimayó, Santuario…) y traían horarios ajenos.
+  if (seed) { const hc = (a) => (a || []).filter(x => !x.cal || x.cal === "HC"); rules = rules.concat(hc(seed.rules)); singles = singles.concat(hc(seed.singles)); overrides = overrides.concat(hc(seed.overrides)); }
   const live = await loadLiveICS();
   if (live) {
     const p = parseICS(live);
@@ -283,7 +300,7 @@ export async function getRangeEvents(fromD, toD) {
     if (date < fromD || date > toD) continue;
     if (isExcludedCal(sg.t, sg.l, sg.d)) continue;
     if (skipPast && sg.e && sg.e < now.wall && date === fromD) continue;
-    evs.push({ date, s: sg.s, e: sg.e, t: sg.t, l: sg.l, d: sg.d, src: "cal", live: !!sg.live });
+    evs.push({ date, s: sg.s, e: sg.e, t: xmasTitle(sg.t, date), l: sg.l, d: sg.d, src: "cal", live: !!sg.live });
   }
   for (const r of rules) {
     for (const occ of expandRule(r, fromD, toD)) {
@@ -293,7 +310,7 @@ export async function getRangeEvents(fromD, toD) {
       const s = ov ? ov.s : occ.s, e = ov ? ov.e : occ.e;
       if (skipPast && occ.date === fromD && e && e < now.wall) continue;
       if (skipPast && occ.date === fromD && s && s < now.wall && (!e || e <= s)) continue;
-      evs.push({ date: occ.date, s, e, t: ev.t, l: ev.l, d: ev.d, src: "cal", live: !!(ov ? ov.live : r.live) });
+      evs.push({ date: occ.date, s, e, t: xmasTitle(ev.t, occ.date), l: ev.l, d: ev.d, src: "cal", live: !!(ov ? ov.live : r.live) });
     }
   }
   evs = dedupe(evs).sort((a, b) => (a.s < b.s ? -1 : 1));
