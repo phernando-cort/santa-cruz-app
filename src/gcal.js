@@ -237,8 +237,11 @@ export function isExcludedCal(t, l, d) {
 function xmasTitle(t, date, yearlyOrSingle) {
   if (!yearlyOrSingle) return t;
   const md = String(date || "").slice(5);
-  if ((md === "12-24" || md === "12-25") && /mass|misa/i.test(t || ""))
-    return /spanish|español/i.test(t) ? "Christmas Mass (Spanish)" : "Christmas Mass";
+  const s = String(t || "").trim();
+  // Solo el título genérico "Mass" / "Mass (Spanish)": jamás "HCCC Mass:…"
+  // ni "Mass Intentions:…", que son las Misas e intenciones de siempre.
+  if ((md === "12-24" || md === "12-25") && /^mass(\s*\(spanish\))?\s*:?\s*$/i.test(s))
+    return /spanish/i.test(s) ? "Christmas Mass (Spanish)" : "Christmas Mass";
   return t;
 }
 // Misas de rutina (ya tienen sus bloques): se excluyen de "eventos".

@@ -1116,6 +1116,8 @@ function weekAgendaHTML(){
     const lines = [];
     try{
       for(const mm of (schedMasses(iso) || []).filter(isHomeMass)){
+        // Si el calendario ya muestra esa Misa de Navidad con su nombre, no repetirla.
+        if(gEvT.some(x=>x && x.date===iso && /christmas/i.test(x.t||"") && String(x.s||"").slice(11,16)===String(mm.t||"").slice(0,5))) continue;
         const mtm = String(mm.t || "").match(/(\d{1,2}):(\d{2})/);
         let hr = mtm ? +mtm[1] : 0;
         if(/PM/i.test(String(mm.t || "")) && hr < 12) hr += 12;

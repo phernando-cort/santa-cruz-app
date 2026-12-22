@@ -16,7 +16,7 @@ export const REAL_EVENTS = [
 // Fechas únicas verificadas (fiestas que no dependen del boletín semanal).
 export const DATED_SEEDS = [
   { id: "d-guad26", title: "Fiesta de Ntra. Sra. de Guadalupe", day: "sat", date: "2026-12-12", time: "Ver boletín", category: "Comunidad", location: "Templo histórico", desc: "Fiesta de la Morenita. Mañanitas, Misa y convivencia.", recurring: "Única", special: true },
-  { id: "d-nav26", title: "Misa de Navidad", day: "fri", date: "2026-12-25", time: "24 dic 8:00 PM · 25 dic 8:30 AM (ES) · 12:30 PM", category: "Misa", location: "Templo histórico", desc: "Vigilia de Navidad el 24 a las 8:00 PM; el 25, Misa en español 8:30 AM y Misa 12:30 PM. Horarios del calendario oficial de la parroquia.", recurring: "Única", special: true, mass: "Navidad" },
+  { id: "d-nav26", title: "Misa de Navidad", day: "fri", date: "2026-12-25", time: "24 dic 8:00 PM · 25 dic 7:00, 8:30 (ES), 10:30 AM y 12:30 PM", category: "Misa", location: "Templo histórico", desc: "Vigilia de Navidad el 24 a las 8:00 PM (Misa de Medianoche); el 25, Misas a las 7:00, 8:30 AM en español, 10:30 AM y 12:30 PM. Horarios del boletín parroquial.", recurring: "Única", special: true, mass: "Navidad" },
   { id: "d-maria27", title: "María, Madre de Dios", day: "fri", date: "2027-01-01", time: "Ver boletín", category: "Misa", location: "Templo histórico", desc: "Solemnidad de Santa María, Madre de Dios.", recurring: "Única", special: true },
 ];
 
